@@ -98,12 +98,18 @@ fn reveal_download(id: usize, downloads: tauri::State<Downloads>) {
     let _ = Command::new("explorer").arg(format!("/select,{}", path.display())).spawn();
 }
 
+/// Whether the window is in full screen, where macOS hides the window buttons beside the tab bar.
+#[tauri::command]
+fn is_fullscreen(window: tauri::WebviewWindow) -> bool {
+    window.is_fullscreen().unwrap_or(false)
+}
+
 fn main() {
     let app = tauri::Builder::default()
         .manage(Server(Mutex::new(None)))
         .manage(Downloads(Mutex::new(Vec::new())))
         .manage(Pending(Mutex::new(std::collections::HashMap::new())))
-        .invoke_handler(tauri::generate_handler![reveal_download])
+        .invoke_handler(tauri::generate_handler![reveal_download, is_fullscreen])
         .setup(|app| {
             let handle = app.handle().clone();
             let config = app.config().app.windows[0].clone();

@@ -6,5 +6,5 @@
   "remote": {
     "urls": ["http://127.0.0.1:*"]
   },
-  "permissions": ["allow-reveal-download", "core:window:allow-start-dragging"]
+  "permissions": ["allow-reveal-download", "allow-is-fullscreen", "core:window:allow-start-dragging"]
 }
