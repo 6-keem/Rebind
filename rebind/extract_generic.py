@@ -260,12 +260,7 @@ def read_page(doc: pdftext.Document, pno: int, st: Survey, img_dir: Path, tables
             links.append((ln["from"], ("uri", ln["uri"])))
         elif ln["kind"] == "goto" and ln["page"] >= 0:
             links.append((ln["from"], ("goto", ln["page"], ln["y"])))
-
-    def link_at(x, y):
-        for r, target in links:
-            if r.x0 - 1 <= x <= r.x1 + 1 and r.y0 - 1 <= y <= r.y1 + 1:
-                return target
-        return None
+    link_at = pdftext.link_index(links)
 
     blocks: list[Blk] = []
     figures: list[pdftext.Rect] = []

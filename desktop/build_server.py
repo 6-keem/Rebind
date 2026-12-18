@@ -2,6 +2,7 @@
 
 Outputs desktop/build/server/ (the frozen Python server). Typesetting uses a
 Chromium-based browser already installed on the machine (see layout.installed_chromium).
+The rebind_native extension (native/) is compiled by `uv sync`, which needs a Rust toolchain.
 """
 import os
 import subprocess

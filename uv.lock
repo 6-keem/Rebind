@@ -849,6 +849,7 @@ dependencies = [
     { name = "pypdf" },
     { name = "pypdfium2" },
     { name = "python-multipart" },
+    { name = "rebind-native" },
     { name = "uvicorn" },
     { name = "websockets" },
 ]
@@ -870,12 +871,18 @@ requires-dist = [
     { name = "pypdf", specifier = ">=7.4.1" },
     { name = "pypdfium2", specifier = ">=5.15.2" },
     { name = "python-multipart", specifier = ">=0.0.34" },
+    { name = "rebind-native", directory = "native" },
     { name = "uvicorn", specifier = ">=0.56.0" },
     { name = "websockets", specifier = ">=17.4" },
 ]
 
 [package.metadata.requires-dev]
 dev = [{ name = "pyinstaller", specifier = ">=6.22.3" }]
+
+[[package]]
+name = "rebind-native"
+version = "0.1.0"
+source = { directory = "native" }
 
 [[package]]
 name = "setuptools"

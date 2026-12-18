@@ -17,3 +17,4 @@ web/vendor/
 
 # OS
 .DS_Store
+native/target/
