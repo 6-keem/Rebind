@@ -9,6 +9,7 @@ tables come from ruling lines, figures from images and clusters of drawings.
 from __future__ import annotations
 
 import json
+import logging
 import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
@@ -19,6 +20,8 @@ import pdfplumber
 from . import pdftext
 from .errors import MessageError
 from .extract import TERMINAL, Blk, Emitter, Line, Run, collect_headings, new_id, norm, plain, push, restyle, trim
+
+logging.getLogger("pdfminer").setLevel(logging.ERROR)  # pdfplumber's parser warns about every odd font
 
 MONO = re.compile(r"mono|courier|consol|menlo|code|inconsolata|typewriter|cmtt|nimbusmon|sfmono|mn-|fixed", re.I)
 BOLD = re.compile(r"bold|black|heavy|semibold|demi", re.I)
@@ -121,6 +124,10 @@ def ensure_text(doc: pdftext.Document):
     chars = sum(len(doc.text(i).strip()) for i in range(n))
     if chars < 40 * n:
         raise MessageError("스캔 PDF는 지원하지 않습니다 (글자 정보가 없는 PDF)")
+    # an OCR'd scan has text, but only as an invisible layer over each page's image
+    sample = range(0, doc.page_count, max(1, doc.page_count // 40))
+    if sum(pdftext.scanned(doc[i], doc.objects(i)) for i in sample) >= len(sample) / 2:
+        raise MessageError("스캔 PDF는 아직 지원하지 않습니다 (OCR 글자 층이 있는 스캔본)")
 
 
 # ---------------------------------------------------------------- page reading

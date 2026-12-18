@@ -251,6 +251,10 @@ export const en: Record<string, string> = {
   "{key}: 조판 오류 — {error}": "{key}: typesetting error — {error}",
   "스캔 PDF는 지원하지 않습니다 (글자 정보가 없는 PDF)":
     "Scanned PDFs aren’t supported (the PDF has no text)",
+  "스캔 PDF는 아직 지원하지 않습니다 (OCR 글자 층이 있는 스캔본)":
+    "Scanned PDFs aren’t supported yet (scans with an OCR text layer)",
+  "{key}: 조판 중 브라우저가 종료되었습니다 (책이 너무 크거나 메모리가 부족할 수 있습니다)":
+    "{key}: the browser closed during typesetting (the book may be too large, or memory may have run out)",
   "지원하지 않는 형식입니다: {ext}": "Unsupported format: {ext}",
   "업데이트 정보를 받지 못했습니다: {error}":
     "Couldn’t get update information: {error}",
