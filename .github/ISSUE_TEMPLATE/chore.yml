@@ -1,0 +1,17 @@
+name: Chore
+description: Refactoring, docs, build, or tooling work with no user-facing change
+labels: ["chore"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What
+      description: The change, and why it is needed.
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+      placeholder: |
+        - [ ] ...

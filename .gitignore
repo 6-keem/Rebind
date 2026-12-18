@@ -1,0 +1,19 @@
+# Python
+.venv/
+__pycache__/
+
+# Node
+node_modules/
+
+# Local app data and test books
+data/
+*.pdf
+
+# Build output
+web/app/
+
+# Third-party assets fetched at build time
+web/vendor/
+
+# OS
+.DS_Store
