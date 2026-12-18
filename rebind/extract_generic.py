@@ -399,6 +399,8 @@ def merge_raised(lines: list[dict]) -> list[dict]:
     """A superscript ends up on its own 'line'; fold it back into the line it belongs to."""
     out: list[dict] = []
     for ln in lines:
+        if not "".join(s["text"] for s in ln["spans"]).strip():
+            continue  # Chrome draws a code line's indent as one wide space, a 'line' of its own
         x0, y0, x1, y1 = ln["bbox"]
         host = next((o for o in out if min(y1, o["bbox"][3]) - max(y0, o["bbox"][1]) > 0.3 * min(y1 - y0, o["bbox"][3] - o["bbox"][1])
                      and abs(ln["dir"][1]) < 0.1 and (x0 >= o["bbox"][2] - 2 or x1 <= o["bbox"][0] + 2)), None)
