@@ -18,6 +18,7 @@ from pypdf.annotations import Link
 from pypdf.generic import ArrayObject, Fit, NameObject
 
 from . import translation
+from .errors import MessageError
 from .render import layout_file, load_json
 
 ROMAN_KINDS = ("front", "preface", "toc")
@@ -64,10 +65,10 @@ def launch_browser(pw):
         # no executable found: fall back to Playwright's own download (development setups)
         return pw.chromium.launch(executable_path=exe) if exe else pw.chromium.launch()
     except Exception as e:
-        raise RuntimeError("PDF를 만들려면 Chrome이나 Edge 같은 Chromium 계열 브라우저가 필요합니다") from e
+        raise MessageError("PDF를 만들려면 Chrome이나 Edge 같은 Chromium 계열 브라우저가 필요합니다") from e
 
 
-def build(book_dir: Path, base_url: str, progress=lambda pct, msg: None, translated: bool = False) -> Path:
+def build(book_dir: Path, base_url: str, progress=lambda pct, msg, vars=None: None, translated: bool = False) -> Path:
     """Typeset the book, or with translated=True its translation (layout.tr.json, book.tr.pdf)."""
     book = load_json(book_dir / "book.json")
     if translated:
@@ -94,7 +95,7 @@ def build(book_dir: Path, base_url: str, progress=lambda pct, msg: None, transla
         page.on("pageerror", lambda e: errors.append(str(e)))
         for k, part in enumerate(order):
             key, kind = part["key"], part["kind"]
-            progress(k / len(order), f"페이지 조판 중: {part['title']}")
+            progress(k / len(order), "페이지 조판 중: {title}", {"title": part["title"]})
             style = "roman" if kind in ROMAN_KINDS else "arabic"
             if kind == "cover":
                 start, style = 0, "none"
@@ -108,14 +109,14 @@ def build(book_dir: Path, base_url: str, progress=lambda pct, msg: None, transla
             resp = page.goto(f"{base_url}/books/{book_dir.name}/render/{key}?start={start}&style={style}&build=1"
                              + ("&translated=1" if translated else ""))
             if not resp or not resp.ok:
-                raise RuntimeError(f"{key}: 렌더 페이지를 열 수 없습니다 (HTTP {resp.status if resp else '?'})")
+                raise MessageError("{key}: 렌더 페이지를 열 수 없습니다 (HTTP {status})", key=key, status=resp.status if resp else "?")
             try:
                 page.wait_for_function("window.__layout !== undefined || window.__layoutError !== undefined", timeout=300_000)
             except Exception:
-                raise RuntimeError(f"{key}: 조판이 끝나지 않았습니다 {errors[:3]}")
+                raise MessageError("{key}: 조판이 끝나지 않았습니다 {errors}", key=key, errors="; ".join(errors[:3]))
             data = page.evaluate("window.__layout")
             if data is None:
-                raise RuntimeError(f"{key}: 조판 오류 — {page.evaluate('window.__layoutError')}")
+                raise MessageError("{key}: 조판 오류 — {error}", key=key, error=str(page.evaluate("window.__layoutError")))
             page.pdf(path=str(pdf_dir / f"{key}.pdf"), prefer_css_page_size=True, print_background=True)
             n = data["pages"]
             # what the PDF view needs besides the PDF: link boxes and anchor positions (pdfview.js)

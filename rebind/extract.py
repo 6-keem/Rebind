@@ -1031,7 +1031,7 @@ def resolve_links(parts: list[dict], registry: list) -> dict:
 
 # --------------------------------------------------------------------- main
 
-def convert(pdf_path: str | Path, out_dir: str | Path, progress=lambda pct, msg: None) -> dict:
+def convert(pdf_path: str | Path, out_dir: str | Path, progress=lambda pct, msg, vars=None: None) -> dict:
     pdf_path, out_dir = Path(pdf_path), Path(out_dir)
     img_dir = out_dir / "img"
     img_dir.mkdir(parents=True, exist_ok=True)
@@ -1043,7 +1043,7 @@ def convert(pdf_path: str | Path, out_dir: str | Path, progress=lambda pct, msg:
     for pno in range(doc.page_count):
         pages[pno] = read_page(doc, pno, img_dir)
         if pno % 10 == 0:
-            progress(pno / doc.page_count * 0.8, f"페이지 분석 중 {pno + 1}/{doc.page_count}")
+            progress(pno / doc.page_count * 0.8, "페이지 분석 중 {page}/{total}", {"page": pno + 1, "total": doc.page_count})
 
     registry: list = []
     for part in parts:

@@ -220,6 +220,17 @@ export const ja: Record<string, string> = {
   완료: "完了",
   "번역본 조판 대기 중": "翻訳版の組版待ち",
   "다시 조판 대기 중": "再組版待ち",
+  "페이지 분석 중 {page}/{total}": "ページを解析中 {page}/{total}",
+  "구조 정리 중: {title}": "構成を整理中: {title}",
+  "문서 읽는 중": "文書を読み込み中",
+  "문서 정리 중": "文書を整理中",
+  "본문 변환 중": "本文を変換中",
+  "본문 변환 중: {title}": "本文を変換中: {title}",
+  "변환 완료": "変換完了",
+  "페이지 조판 중: {title}": "組版中: {title}",
+  "번역본 페이지 조판 중: {title}": "翻訳版を組版中: {title}",
+  "번역본 PDF 합치는 중": "翻訳版のPDFを結合中",
+  "번역본 완료": "翻訳版完了",
 
   // server: error details
   "PDF, EPUB, HTML, Markdown, DOCX 파일만 올릴 수 있습니다":
@@ -230,6 +241,19 @@ export const ja: Record<string, string> = {
   "없는 테마입니다": "存在しないテーマです",
   "제목을 입력하세요": "タイトルを入力してください",
   "아직 PDF가 만들어지지 않았습니다": "PDFはまだ作成されていません",
+  "PDF를 만들려면 Chrome이나 Edge 같은 Chromium 계열 브라우저가 필요합니다":
+    "PDFを作成するにはChromeやEdgeなどのChromium系ブラウザが必要です",
+  "{key}: 렌더 페이지를 열 수 없습니다 (HTTP {status})":
+    "{key}: レンダリングページを開けません (HTTP {status})",
+  "{key}: 조판이 끝나지 않았습니다 {errors}":
+    "{key}: 組版が終わりませんでした {errors}",
+  "{key}: 조판 오류 — {error}": "{key}: 組版エラー — {error}",
+  "스캔 PDF는 지원하지 않습니다 (글자 정보가 없는 PDF)":
+    "スキャンしたPDFには対応していません (文字情報のないPDF)",
+  "지원하지 않는 형식입니다: {ext}": "対応していない形式です: {ext}",
+  "업데이트 정보를 받지 못했습니다: {error}":
+    "アップデート情報を取得できませんでした: {error}",
+  "지원하지 않는 언어입니다: {lang}": "対応していない言語です: {lang}",
 
   // built-in themes (web/themes/themes.json)
   기본: "ベーシック",

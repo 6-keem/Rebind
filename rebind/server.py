@@ -19,6 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import extract, fonts, layout, translation
+from .errors import MessageError
 from .render import DEFAULT_STYLE, book_style, layout_file, load_json, part_page, style_file, themes, view_page
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -51,6 +52,9 @@ def write_atomic(path: Path, text: str):
 
 
 def set_status(bid: str, **kw):
+    """message is a Korean UI string (the frontend's i18n key); message_vars fill its {placeholders}."""
+    if "message" in kw:
+        kw.setdefault("message_vars", None)
     cur = load_json(status_path(bid), {})
     cur.update(kw, updated=time.time())
     write_atomic(status_path(bid), json.dumps(cur, ensure_ascii=False))
@@ -82,7 +86,8 @@ def worker():
             if kind == "convert":
                 set_status(bid, state="extracting", progress=0.0, message="문서 분석 시작")
                 convert_source(source_of(d), d,
-                               lambda p, m: set_status(bid, state="extracting", progress=p * 0.25, message=m))
+                               lambda p, m, v=None: set_status(bid, state="extracting", progress=p * 0.25,
+                                                                message=m, message_vars=v))
                 lo = 0.25
             # "original": only the original was restyled; "translation": only the translation
             has_tr = kind not in ("convert", "original") and bool(translation.stored_parts(d))
@@ -90,13 +95,18 @@ def worker():
             mid = lo + (1 - lo) / 2 if has_tr else 1.0
             if kind != "translation":
                 set_status(bid, state="layout", progress=lo, message="조판 시작")
-                layout.build(d, BASE_URL, lambda p, m: set_status(bid, state="layout", progress=lo + p * (mid - lo), message=m))
+                layout.build(d, BASE_URL, lambda p, m, v=None: set_status(bid, state="layout", progress=lo + p * (mid - lo),
+                                                                       message=m, message_vars=v))
             else:
                 mid = 0.0
             if has_tr:
-                layout.build(d, BASE_URL, lambda p, m: set_status(bid, state="layout", progress=mid + p * (1 - mid),
-                                                                  message=f"번역본 {m}"), translated=True)
+                layout.build(d, BASE_URL, lambda p, m, v=None: set_status(bid, state="layout", progress=mid + p * (1 - mid),
+                                                                       message=f"번역본 {m}", message_vars=v),
+                             translated=True)
             set_status(bid, state="ready", progress=1.0, message="완료")
+        except MessageError as e:
+            traceback.print_exc()
+            set_status(bid, state="error", message=e.message, message_vars=e.vars)
         except Exception as e:  # surface the failure in the UI
             traceback.print_exc()
             set_status(bid, state="error", message=f"{type(e).__name__}: {e}")
@@ -167,7 +177,7 @@ def check_update():
         with urllib.request.urlopen(feed, timeout=10) as r:
             info = json.load(r)
     except Exception as e:
-        raise HTTPException(502, f"업데이트 정보를 받지 못했습니다: {e}") from e
+        raise HTTPException(502, {"message": "업데이트 정보를 받지 못했습니다: {error}", "vars": {"error": str(e)}}) from e
     latest = str(info.get("version", ""))
     plat = "mac" if sys.platform == "darwin" else "windows" if sys.platform == "win32" else "linux"
     url = (info.get("downloads") or {}).get(plat) or info.get("url")
@@ -209,7 +219,8 @@ def list_books(trash: bool = False):
                         "has_pdf": (d / "book.pdf").exists(),
                         "cover": f"/books/{d.name}/cover" if cover_source(d, book) else None,
                         "edited": style.stat().st_mtime if style.exists() else st.get("created"),
-                        **{k: st.get(k) for k in ("state", "progress", "message", "filename", "format", "created", "opened", "trashed")}})
+                        **{k: st.get(k) for k in ("state", "progress", "message", "message_vars", "filename", "format",
+                                                  "created", "opened", "trashed")}})
     out.sort(key=lambda b: b.get("created") or 0, reverse=True)
     return out
 
@@ -255,15 +266,17 @@ def export_dir(d: Path) -> Path | None:
 
 class ExportReq(BaseModel):
     lang: str = translation.LANG
+    ui_lang: str = "ko"  # language of CLAUDE.md and check.py's output
 
 
 @app.post("/api/books/{bid}/translation/export")
 def export_translation(bid: str, req: ExportReq | None = None):
     """Write the folder to translate in (Documents/Rebind Translations/<title> (<lang>)).
     Exporting again in the same language reuses the folder and keeps translated/."""
-    lang = (req or ExportReq()).lang
+    req = req or ExportReq()
+    lang, ui_lang = req.lang, translation.ui_lang(req.ui_lang)
     if lang not in translation.LANGS:
-        raise HTTPException(400, f"지원하지 않는 언어입니다: {lang}")
+        raise HTTPException(400, {"message": "지원하지 않는 언어입니다: {lang}", "vars": {"lang": lang}})
     d = book_dir(bid)
     book = load_json(d / "book.json")
     prev = load_json(d / "translation" / "export.json") or {}
@@ -271,9 +284,10 @@ def export_translation(bid: str, req: ExportReq | None = None):
     dest = Path(prev["path"]) if same else (
         Path.home() / "Documents" / "Rebind Translations"
         / f"{translation.safe_name(book['title'])} ({translation.LANGS[lang]})")
-    translation.export(d, book, dest, lang)
+    translation.export(d, book, dest, lang, ui_lang)
     (d / "translation").mkdir(exist_ok=True)
-    write_atomic(d / "translation" / "export.json", json.dumps({"path": str(dest), "lang": lang}, ensure_ascii=False))
+    write_atomic(d / "translation" / "export.json",
+                 json.dumps({"path": str(dest), "lang": lang, "ui_lang": ui_lang}, ensure_ascii=False))
     return {"path": str(dest)}
 
 
@@ -286,21 +300,27 @@ def reveal_translation(bid: str):
     return {"ok": True}
 
 
+class ImportReq(BaseModel):
+    ui_lang: str | None = None  # language of the report's messages; default: the export's
+
+
 @app.post("/api/books/{bid}/translation/import")
-def import_translation(bid: str):
+def import_translation(bid: str, req: ImportReq | None = None):
     """Take the valid parts from the export folder's translated/, then typeset the translation."""
     d = book_dir(bid)
     dest = export_dir(d)
     if not dest or not (dest / "translated").exists():
         raise HTTPException(400, "먼저 번역용으로 내보내세요")
-    return import_from(bid, dest / "translated")
+    return import_from(bid, dest / "translated", req and req.ui_lang)
 
 
-def import_from(bid: str, tr_dir: Path) -> dict:
+def import_from(bid: str, tr_dir: Path, ui_lang: str | None = None) -> dict:
     """Import tr_dir into the book, keep the report for the reader, and typeset the translation."""
     d = book_dir(bid)
-    lang = (load_json(d / "translation" / "export.json") or {}).get("lang") or translation.LANG
-    report = translation.import_folder(d, load_json(d / "book.json"), tr_dir, lang)
+    export = load_json(d / "translation" / "export.json") or {}
+    lang = export.get("lang") or translation.LANG
+    ui_lang = translation.ui_lang(ui_lang or export.get("ui_lang"))
+    report = translation.import_folder(d, load_json(d / "book.json"), tr_dir, lang, ui_lang)
     report["at"] = time.time()
     write_atomic(d / "translation" / "report.json", json.dumps(report, ensure_ascii=False))
     if report["imported"]:
@@ -485,13 +505,14 @@ def cover(bid: str):
 
 
 @app.get("/books/{bid}/book.pdf")
-def download(bid: str, translated: bool = False):
+def download(bid: str, translated: bool = False, label: str = "번역"):
+    """label: the translation's file name suffix, in the UI language"""
     p = DATA / bid / ("book.tr.pdf" if translated else "book.pdf")
     if not p.exists():
         raise HTTPException(404, "아직 PDF가 만들어지지 않았습니다")
     book = load_json(DATA / bid / "book.json", {})
     title = (translation.titles(DATA / bid).get("book") if translated else None) or book.get("title") or "book"
-    name = title.replace("/", "-") + (" (번역).pdf" if translated else " (book layout).pdf")
+    name = title.replace("/", "-") + (f" ({label.replace('/', '-')}).pdf" if translated else " (book layout).pdf")
     return FileResponse(p, media_type="application/pdf", filename=name)
 
 

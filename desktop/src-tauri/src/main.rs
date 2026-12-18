@@ -36,11 +36,13 @@ fn start_server(app: &AppHandle, port: u16) -> Result<Child, String> {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW: no console window for the server
     }
-    cmd.spawn().map_err(|e| format!("서버를 시작할 수 없습니다: {e} ({})", exe.display()))
+    cmd.spawn().map_err(|e| format!("{e} ({})", exe.display()))
 }
 
-fn show_message(window: &WebviewWindow, msg: &str) {
-    let js = format!("document.getElementById('msg').textContent = {msg:?}");
+/// Show a message on the loading page, which words it in the system language
+/// (desktop/loading/index.html: key is one of its MESSAGES, detail fills {detail}).
+fn show_message(window: &WebviewWindow, key: &str, detail: &str) {
+    let js = format!("show({key:?}, {detail:?})");
     let _ = window.eval(js);
 }
 
@@ -61,7 +63,7 @@ fn open_when_ready(app: AppHandle, window: WebviewWindow, port: u16) {
             .as_mut()
             .map_or(true, |c| matches!(c.try_wait(), Ok(Some(_))));
         if exited || Instant::now() > deadline {
-            show_message(&window, "서버를 시작하지 못했습니다. 앱을 다시 실행해 주세요.");
+            show_message(&window, "failed", "");
             return;
         }
         std::thread::sleep(Duration::from_millis(150));
@@ -150,7 +152,7 @@ fn main() {
                     *app.state::<Server>().0.lock().unwrap() = Some(child);
                     std::thread::spawn(move || open_when_ready(handle, window, port));
                 }
-                Err(e) => show_message(&window, &e),
+                Err(e) => show_message(&window, "spawn", &e),
             }
             Ok(())
         })

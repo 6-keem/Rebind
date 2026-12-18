@@ -33,6 +33,143 @@ UNITS = {"천": 1e3, "千": 1e3, "만": 1e4, "万": 1e4, "萬": 1e4, "억": 1e8,
 # text kept as in the original on purpose (CLAUDE.md): references, glossary/index terms
 KEEP_CLASSES = {"refs", "term"}
 
+# Messages: the Korean text is the key. LANG (rebind.json's ui_lang) picks the language check.py
+# prints in; the app passes its language to check().
+LANG = "ko"
+MESSAGES = {
+    "en": {
+        "빠짐 {x}": "missing {x}",
+        "추가됨 {x}": "added {x}",
+        "HTML을 읽을 수 없습니다 ({e})": "Can't read the HTML ({e})",
+        "문단·제목 등 블록 수가 다릅니다 (원본 {a}개, 번역 {b}개)":
+            "Different number of blocks such as paragraphs and headings (original {a}, translation {b})",
+        "{i}번째 블록이 다릅니다 (원본 <{a}>, 번역 <{b}>)": "Block {i} differs (original <{a}>, translation <{b}>)",
+        "{i}번째 <{tag}>의 속성이 바뀌었습니다 (class, id 등은 그대로 두어야 합니다)":
+            "Attributes of <{tag}> {i} changed (class, id and the like must stay as they are)",
+        "id가 원본과 다릅니다 ({diff})": "ids differ from the original ({diff})",
+        "링크가 원본과 다릅니다 ({diff})": "Links differ from the original ({diff})",
+        "그림이 원본과 다릅니다 ({diff})": "Images differ from the original ({diff})",
+        "코드·수식·도형 개수가 다릅니다 (원본 {a}개, 번역 {b}개)":
+            "Different number of code blocks, formulas and diagrams (original {a}, translation {b})",
+        "{i}번째 코드·수식·도형이 바뀌었습니다 (<pre>, <code>, <svg>, <math> 안은 원문 그대로 둡니다)":
+            "Code, formula or diagram {i} changed (keep what is inside <pre>, <code>, <svg> and <math> as in the original)",
+        "표의 행·열 구성이 원본과 다릅니다": "Table rows and columns differ from the original",
+        "절·그림 번호(span.num)가 바뀌었습니다 ({diff})": "Section or figure numbers (span.num) changed ({diff})",
+        "{i}번째 <{tag}>에서 숫자가 빠졌습니다 ({nums}) — {text}…": "Numbers missing in <{tag}> {i} ({nums}) — {text}…",
+        "{i}번째 <{tag}>가 번역되지 않았습니다 — {text}…": "<{tag}> {i} isn't translated — {text}…",
+        "{i}번째 <{tag}>가 원문보다 지나치게 짧습니다(누락 의심) — {text}…":
+            "<{tag}> {i} is much shorter than the original (text may be missing) — {text}…",
+        "✗ {name}: source/에 같은 파일이 없습니다": "✗ {name}: no file of that name in source/",
+        "· {name}: 아직 번역 파일이 없습니다": "· {name}: not translated yet",
+        "오류: {e}": "Error: {e}",
+        " (경고 {n}개)": " (warnings: {n})",
+        "경고: {w}": "Warning: {w}",
+        "rebind.json이 없습니다. rebind에서 번역 폴더를 다시 만드세요.":
+            "rebind.json is missing. Export the translation folder from Rebind again.",
+        "보낼 파일이 없습니다(오류 없는 번역 파일이 없음).": "Nothing to send (no translated file without errors).",
+        "→ rebind로 {n}개 파일을 보냈습니다. 앱이 검사하고 조판할 때까지 기다립니다.":
+            "→ Sent {n} file(s) to Rebind. Waiting for the app to check and typeset them.",
+        "rebind가 실행 중이 아닌 것 같습니다. 앱을 열면 보낸 번역을 자동으로 가져가 조판합니다.":
+            "Rebind doesn't seem to be running. When the app is opened, it imports and typesets the translation automatically.",
+        "rebind의 가져오기 결과를 찾지 못했습니다. 앱에서 번역 창을 확인하세요.":
+            "Couldn't find Rebind's import result. Check the translation menu in the app.",
+        "rebind가 {n}개 장을 가져왔습니다.": "Rebind imported {n} chapter(s).",
+        "✗ {key}.html 거부됨": "✗ {key}.html rejected",
+        "✓ 번역본 조판이 끝났습니다. rebind에서 원문/번역을 바꿔 보거나 번역본 PDF를 받을 수 있습니다.":
+            "✓ The translation has been typeset. In Rebind you can switch between the original and the translation, "
+            "or download the translated PDF.",
+        "✗ 조판 실패: {message}": "✗ Typesetting failed: {message}",
+        "  조판 중 {pct}%": "  Typesetting {pct}%",
+    },
+    "ja": {
+        "빠짐 {x}": "欠落 {x}",
+        "추가됨 {x}": "追加 {x}",
+        "HTML을 읽을 수 없습니다 ({e})": "HTML を読み込めません ({e})",
+        "문단·제목 등 블록 수가 다릅니다 (원본 {a}개, 번역 {b}개)": "段落・見出しなどのブロック数が違います (原本 {a} 個、翻訳 {b} 個)",
+        "{i}번째 블록이 다릅니다 (원본 <{a}>, 번역 <{b}>)": "{i} 番目のブロックが違います (原本 <{a}>、翻訳 <{b}>)",
+        "{i}번째 <{tag}>의 속성이 바뀌었습니다 (class, id 등은 그대로 두어야 합니다)":
+            "{i} 番目の <{tag}> の属性が変わっています (class、id などはそのままにしてください)",
+        "id가 원본과 다릅니다 ({diff})": "id が原本と違います ({diff})",
+        "링크가 원본과 다릅니다 ({diff})": "リンクが原本と違います ({diff})",
+        "그림이 원본과 다릅니다 ({diff})": "画像が原本と違います ({diff})",
+        "코드·수식·도형 개수가 다릅니다 (원본 {a}개, 번역 {b}개)": "コード・数式・図形の数が違います (原本 {a} 個、翻訳 {b} 個)",
+        "{i}번째 코드·수식·도형이 바뀌었습니다 (<pre>, <code>, <svg>, <math> 안은 원문 그대로 둡니다)":
+            "{i} 番目のコード・数式・図形が変わっています (<pre>、<code>、<svg>、<math> の中は原文のままにします)",
+        "표의 행·열 구성이 원본과 다릅니다": "表の行・列の構成が原本と違います",
+        "절·그림 번호(span.num)가 바뀌었습니다 ({diff})": "節・図の番号 (span.num) が変わっています ({diff})",
+        "{i}번째 <{tag}>에서 숫자가 빠졌습니다 ({nums}) — {text}…": "{i} 番目の <{tag}> から数字が抜けています ({nums}) — {text}…",
+        "{i}번째 <{tag}>가 번역되지 않았습니다 — {text}…": "{i} 番目の <{tag}> が翻訳されていません — {text}…",
+        "{i}번째 <{tag}>가 원문보다 지나치게 짧습니다(누락 의심) — {text}…":
+            "{i} 番目の <{tag}> が原文より短すぎます (訳抜けの疑い) — {text}…",
+        "✗ {name}: source/에 같은 파일이 없습니다": "✗ {name}: source/ に同じ名前のファイルがありません",
+        "· {name}: 아직 번역 파일이 없습니다": "· {name}: まだ翻訳ファイルがありません",
+        "오류: {e}": "エラー: {e}",
+        " (경고 {n}개)": " (警告 {n} 件)",
+        "경고: {w}": "警告: {w}",
+        "rebind.json이 없습니다. rebind에서 번역 폴더를 다시 만드세요.":
+            "rebind.json がありません。Rebind で翻訳フォルダーを作り直してください。",
+        "보낼 파일이 없습니다(오류 없는 번역 파일이 없음).": "送るファイルがありません (エラーのない翻訳ファイルがありません)。",
+        "→ rebind로 {n}개 파일을 보냈습니다. 앱이 검사하고 조판할 때까지 기다립니다.":
+            "→ Rebind に {n} 個のファイルを送りました。アプリが検査して組版するまで待ちます。",
+        "rebind가 실행 중이 아닌 것 같습니다. 앱을 열면 보낸 번역을 자동으로 가져가 조판합니다.":
+            "Rebind が起動していないようです。アプリを開くと、送った翻訳を自動で取り込んで組版します。",
+        "rebind의 가져오기 결과를 찾지 못했습니다. 앱에서 번역 창을 확인하세요.":
+            "Rebind の取り込み結果が見つかりません。アプリの翻訳メニューを確認してください。",
+        "rebind가 {n}개 장을 가져왔습니다.": "Rebind が {n} 個の章を取り込みました。",
+        "✗ {key}.html 거부됨": "✗ {key}.html は拒否されました",
+        "✓ 번역본 조판이 끝났습니다. rebind에서 원문/번역을 바꿔 보거나 번역본 PDF를 받을 수 있습니다.":
+            "✓ 翻訳版の組版が終わりました。Rebind で原文と翻訳を切り替えたり、翻訳版の PDF をダウンロードしたりできます。",
+        "✗ 조판 실패: {message}": "✗ 組版に失敗しました: {message}",
+        "  조판 중 {pct}%": "  組版中 {pct}%",
+    },
+    "zh": {
+        "빠짐 {x}": "缺少 {x}",
+        "추가됨 {x}": "多出 {x}",
+        "HTML을 읽을 수 없습니다 ({e})": "无法读取 HTML ({e})",
+        "문단·제목 등 블록 수가 다릅니다 (원본 {a}개, 번역 {b}개)": "段落、标题等块的数量不同 (原文 {a} 个，译文 {b} 个)",
+        "{i}번째 블록이 다릅니다 (원본 <{a}>, 번역 <{b}>)": "第 {i} 个块不同 (原文 <{a}>，译文 <{b}>)",
+        "{i}번째 <{tag}>의 속성이 바뀌었습니다 (class, id 등은 그대로 두어야 합니다)":
+            "第 {i} 个 <{tag}> 的属性被改动了 (class、id 等必须保持不变)",
+        "id가 원본과 다릅니다 ({diff})": "id 与原文不同 ({diff})",
+        "링크가 원본과 다릅니다 ({diff})": "链接与原文不同 ({diff})",
+        "그림이 원본과 다릅니다 ({diff})": "图片与原文不同 ({diff})",
+        "코드·수식·도형 개수가 다릅니다 (원본 {a}개, 번역 {b}개)": "代码、公式、图形的数量不同 (原文 {a} 个，译文 {b} 个)",
+        "{i}번째 코드·수식·도형이 바뀌었습니다 (<pre>, <code>, <svg>, <math> 안은 원문 그대로 둡니다)":
+            "第 {i} 个代码、公式或图形被改动了 (<pre>、<code>、<svg>、<math> 内保持原文)",
+        "표의 행·열 구성이 원본과 다릅니다": "表格的行列结构与原文不同",
+        "절·그림 번호(span.num)가 바뀌었습니다 ({diff})": "章节、图的编号 (span.num) 被改动了 ({diff})",
+        "{i}번째 <{tag}>에서 숫자가 빠졌습니다 ({nums}) — {text}…": "第 {i} 个 <{tag}> 缺少数字 ({nums}) — {text}…",
+        "{i}번째 <{tag}>가 번역되지 않았습니다 — {text}…": "第 {i} 个 <{tag}> 没有翻译 — {text}…",
+        "{i}번째 <{tag}>가 원문보다 지나치게 짧습니다(누락 의심) — {text}…":
+            "第 {i} 个 <{tag}> 比原文短得多 (可能有漏译) — {text}…",
+        "✗ {name}: source/에 같은 파일이 없습니다": "✗ {name}: source/ 中没有同名文件",
+        "· {name}: 아직 번역 파일이 없습니다": "· {name}: 还没有译文文件",
+        "오류: {e}": "错误: {e}",
+        " (경고 {n}개)": " (警告 {n} 条)",
+        "경고: {w}": "警告: {w}",
+        "rebind.json이 없습니다. rebind에서 번역 폴더를 다시 만드세요.":
+            "缺少 rebind.json。请在 Rebind 中重新导出翻译文件夹。",
+        "보낼 파일이 없습니다(오류 없는 번역 파일이 없음).": "没有可发送的文件 (没有无错误的译文文件)。",
+        "→ rebind로 {n}개 파일을 보냈습니다. 앱이 검사하고 조판할 때까지 기다립니다.":
+            "→ 已向 Rebind 发送 {n} 个文件。正在等待应用检查并排版。",
+        "rebind가 실행 중이 아닌 것 같습니다. 앱을 열면 보낸 번역을 자동으로 가져가 조판합니다.":
+            "Rebind 似乎没有运行。打开应用后，会自动导入已发送的译文并排版。",
+        "rebind의 가져오기 결과를 찾지 못했습니다. 앱에서 번역 창을 확인하세요.":
+            "找不到 Rebind 的导入结果。请在应用中查看翻译菜单。",
+        "rebind가 {n}개 장을 가져왔습니다.": "Rebind 已导入 {n} 个章节。",
+        "✗ {key}.html 거부됨": "✗ {key}.html 被拒绝",
+        "✓ 번역본 조판이 끝났습니다. rebind에서 원문/번역을 바꿔 보거나 번역본 PDF를 받을 수 있습니다.":
+            "✓ 译文排版完成。可以在 Rebind 中切换原文和译文，或下载译文 PDF。",
+        "✗ 조판 실패: {message}": "✗ 排版失败: {message}",
+        "  조판 중 {pct}%": "  排版中 {pct}%",
+    },
+}
+
+
+def _t(ko: str, lang: str | None = None, **kw) -> str:
+    """ko in lang (default LANG), with {placeholders} filled from kw."""
+    return MESSAGES.get(lang or LANG, {}).get(ko, ko).format(**kw)
+
 
 class _Doc(HTMLParser):
     def __init__(self):
@@ -128,10 +265,10 @@ def parse(html: str) -> _Doc:
     return d
 
 
-def _diff(a: Counter, b: Counter) -> str:
+def _diff(a: Counter, b: Counter, lang: str | None = None) -> str:
     missing = list((a - b).elements())[:3]
     extra = list((b - a).elements())[:3]
-    return ", ".join([f"빠짐 {x}" for x in missing] + [f"추가됨 {x}" for x in extra])
+    return ", ".join([_t("빠짐 {x}", lang, x=x) for x in missing] + [_t("추가됨 {x}", lang, x=x) for x in extra])
 
 
 def _prose(s: str) -> bool:
@@ -182,38 +319,40 @@ def _lost_numbers(source: str, translated: str) -> list[str]:
     return lost
 
 
-def check(source: str, translated: str) -> tuple[list[str], list[str]]:
-    """(errors, warnings) for one chapter, in Korean."""
+def check(source: str, translated: str, lang: str | None = None) -> tuple[list[str], list[str]]:
+    """(errors, warnings) for one chapter, in lang (default LANG)."""
     try:
         a, b = parse(source), parse(translated)
     except Exception as e:  # pragma: no cover - html.parser is lenient
-        return [f"HTML을 읽을 수 없습니다 ({e})"], []
+        return [_t("HTML을 읽을 수 없습니다 ({e})", lang, e=e)], []
     errors: list[str] = []
     ta, tb = [x[0] for x in a.blocks], [x[0] for x in b.blocks]
     if ta != tb:
         if len(ta) != len(tb):
-            errors.append(f"문단·제목 등 블록 수가 다릅니다 (원본 {len(ta)}개, 번역 {len(tb)}개)")
+            errors.append(_t("문단·제목 등 블록 수가 다릅니다 (원본 {a}개, 번역 {b}개)", lang, a=len(ta), b=len(tb)))
         else:
             i = next(i for i, (x, y) in enumerate(zip(ta, tb)) if x != y)
-            errors.append(f"{i + 1}번째 블록이 다릅니다 (원본 <{ta[i]}>, 번역 <{tb[i]}>)")
+            errors.append(_t("{i}번째 블록이 다릅니다 (원본 <{a}>, 번역 <{b}>)", lang, i=i + 1, a=ta[i], b=tb[i]))
         return errors, []  # nothing below lines up any more
     for i, ((tag, x), (_, y)) in enumerate(zip(a.blocks, b.blocks)):
         if x != y:
-            errors.append(f"{i + 1}번째 <{tag}>의 속성이 바뀌었습니다 (class, id 등은 그대로 두어야 합니다)")
+            errors.append(_t("{i}번째 <{tag}>의 속성이 바뀌었습니다 (class, id 등은 그대로 두어야 합니다)", lang, i=i + 1, tag=tag))
             break
-    for key, label in (("ids", "id"), ("links", "링크"), ("images", "그림")):
+    for key, msg in (("ids", "id가 원본과 다릅니다 ({diff})"), ("links", "링크가 원본과 다릅니다 ({diff})"),
+                     ("images", "그림이 원본과 다릅니다 ({diff})")):
         if getattr(a, key) != getattr(b, key):
-            errors.append(f"{label}이 원본과 다릅니다 ({_diff(getattr(a, key), getattr(b, key))})")
+            errors.append(_t(msg, lang, diff=_diff(getattr(a, key), getattr(b, key), lang)))
     if a.frozen != b.frozen:
         if len(a.frozen) != len(b.frozen):
-            errors.append(f"코드·수식·도형 개수가 다릅니다 (원본 {len(a.frozen)}개, 번역 {len(b.frozen)}개)")
+            errors.append(_t("코드·수식·도형 개수가 다릅니다 (원본 {a}개, 번역 {b}개)", lang, a=len(a.frozen), b=len(b.frozen)))
         else:
             i = next(i for i, (x, y) in enumerate(zip(a.frozen, b.frozen)) if x != y)
-            errors.append(f"{i + 1}번째 코드·수식·도형이 바뀌었습니다 (<pre>, <code>, <svg>, <math> 안은 원문 그대로 둡니다)")
+            errors.append(_t("{i}번째 코드·수식·도형이 바뀌었습니다 (<pre>, <code>, <svg>, <math> 안은 원문 그대로 둡니다)",
+                            lang, i=i + 1))
     if a.tables != b.tables:
-        errors.append("표의 행·열 구성이 원본과 다릅니다")
+        errors.append(_t("표의 행·열 구성이 원본과 다릅니다", lang))
     if a.nums != b.nums:
-        errors.append(f"절·그림 번호(span.num)가 바뀌었습니다 ({_diff(Counter(a.nums), Counter(b.nums))})")
+        errors.append(_t("절·그림 번호(span.num)가 바뀌었습니다 ({diff})", lang, diff=_diff(Counter(a.nums), Counter(b.nums), lang)))
 
     warnings: list[str] = []
     for i, ((tag, _), sa, sb, keep) in enumerate(zip(a.blocks, a.texts, b.texts, a.keep)):
@@ -222,18 +361,26 @@ def check(source: str, translated: str) -> tuple[list[str], list[str]]:
             continue
         lost = _lost_numbers(x, y)
         if lost:
-            warnings.append(f"{i + 1}번째 <{tag}>에서 숫자가 빠졌습니다 ({', '.join(lost[:3])}) — {x[:40]}…")
+            warnings.append(_t("{i}번째 <{tag}>에서 숫자가 빠졌습니다 ({nums}) — {text}…", lang,
+                              i=i + 1, tag=tag, nums=", ".join(lost[:3]), text=x[:40]))
         if keep:
             continue
         if x == y and _letters(x) > 40 and _prose(x):
-            warnings.append(f"{i + 1}번째 <{tag}>가 번역되지 않았습니다 — {x[:40]}…")
+            warnings.append(_t("{i}번째 <{tag}>가 번역되지 않았습니다 — {text}…", lang, i=i + 1, tag=tag, text=x[:40]))
         elif _letters(x) > 120 and _letters(y) < 0.2 * _letters(x):
-            warnings.append(f"{i + 1}번째 <{tag}>가 원문보다 지나치게 짧습니다(누락 의심) — {x[:40]}…")
+            warnings.append(_t("{i}번째 <{tag}>가 원문보다 지나치게 짧습니다(누락 의심) — {text}…", lang,
+                              i=i + 1, tag=tag, text=x[:40]))
     return errors, warnings
 
 
 def main(argv: list[str]) -> int:
+    global LANG
     here = Path(__file__).resolve().parent
+    try:
+        import json
+        LANG = json.loads((here / "rebind.json").read_text(encoding="utf-8")).get("ui_lang") or LANG
+    except (OSError, ValueError, AttributeError):
+        pass
     deliver = "--deliver" in argv
     argv = [a for a in argv if a != "--deliver"]
     names = argv or sorted(p.name for p in (here / "translated").glob("*.html"))
@@ -243,23 +390,23 @@ def main(argv: list[str]) -> int:
         name = Path(name).name
         src, tr = here / "source" / name, here / "translated" / name
         if not src.exists():
-            print(f"✗ {name}: source/에 같은 파일이 없습니다")
+            print(_t("✗ {name}: source/에 같은 파일이 없습니다", name=name))
             bad += 1
             continue
         if not tr.exists():
-            print(f"· {name}: 아직 번역 파일이 없습니다")
+            print(_t("· {name}: 아직 번역 파일이 없습니다", name=name))
             continue
         errors, warnings = check(src.read_text(encoding="utf-8"), tr.read_text(encoding="utf-8"))
         if errors:
             bad += 1
             print(f"✗ {name}")
             for e in errors:
-                print(f"    오류: {e}")
+                print("    " + _t("오류: {e}", e=e))
         else:
             passed.append(tr)
-            print(f"✓ {name}" + (f" (경고 {len(warnings)}개)" if warnings else ""))
+            print(f"✓ {name}" + (_t(" (경고 {n}개)", n=len(warnings)) if warnings else ""))
         for w in warnings[:20]:
-            print(f"    경고: {w}")
+            print("    " + _t("경고: {w}", w=w))
     if deliver:
         return hand_over(here, passed) or (1 if bad else 0)
     return 1 if bad else 0
@@ -272,10 +419,10 @@ def hand_over(here: Path, files: list[Path]) -> int:
     try:
         inbox = Path(json.loads((here / "rebind.json").read_text(encoding="utf-8"))["inbox"])
     except (OSError, ValueError, KeyError):
-        print("rebind.json이 없습니다. rebind에서 번역 폴더를 다시 만드세요.")
+        print(_t("rebind.json이 없습니다. rebind에서 번역 폴더를 다시 만드세요."))
         return 1
     if not files:
-        print("보낼 파일이 없습니다(오류 없는 번역 파일이 없음).")
+        print(_t("보낼 파일이 없습니다(오류 없는 번역 파일이 없음)."))
         return 1
     # write next to the inbox, then rename: the app never sees a half-copied set
     tmp = inbox.with_name(inbox.name + ".tmp")
@@ -289,7 +436,7 @@ def hand_over(here: Path, files: list[Path]) -> int:
     shutil.rmtree(inbox, ignore_errors=True)
     sent = time.time()
     tmp.rename(inbox)
-    print(f"→ rebind로 {len(files)}개 파일을 보냈습니다. 앱이 검사하고 조판할 때까지 기다립니다.", flush=True)
+    print(_t("→ rebind로 {n}개 파일을 보냈습니다. 앱이 검사하고 조판할 때까지 기다립니다.", n=len(files)), flush=True)
     return wait_for_app(inbox, sent)
 
 
@@ -302,20 +449,20 @@ def wait_for_app(inbox: Path, sent: float) -> int:
     deadline = time.time() + 60
     while inbox.exists():
         if time.time() > deadline:
-            print("rebind가 실행 중이 아닌 것 같습니다. 앱을 열면 보낸 번역을 자동으로 가져가 조판합니다.")
+            print(_t("rebind가 실행 중이 아닌 것 같습니다. 앱을 열면 보낸 번역을 자동으로 가져가 조판합니다."))
             return 0
         time.sleep(1)
     time.sleep(0.5)
     report = read(book / "translation" / "report.json")
     if report.get("at", 0) < sent - 1:
-        print("rebind의 가져오기 결과를 찾지 못했습니다. 앱에서 번역 창을 확인하세요.")
+        print(_t("rebind의 가져오기 결과를 찾지 못했습니다. 앱에서 번역 창을 확인하세요."))
         return 1
-    print(f"rebind가 {len(report.get('imported', []))}개 장을 가져왔습니다.")
+    print(_t("rebind가 {n}개 장을 가져왔습니다.", n=len(report.get("imported", []))))
     broken = report.get("broken", [])
     for b in broken:
-        print(f"✗ {b['key']}.html 거부됨")
+        print(_t("✗ {key}.html 거부됨", key=b["key"]))
         for e in b.get("errors") or [b.get("reason", "")]:
-            print(f"    오류: {e}")
+            print("    " + _t("오류: {e}", e=e))
     if not report.get("imported"):
         return 1
     # 2. typesetting the translation (the whole book: minutes for a long one)
@@ -324,14 +471,20 @@ def wait_for_app(inbox: Path, sent: float) -> int:
         st = read(book / "status.json")
         state = st.get("state")
         if state == "ready":
-            print("✓ 번역본 조판이 끝났습니다. rebind에서 원문/번역을 바꿔 보거나 번역본 PDF를 받을 수 있습니다.")
+            print(_t("✓ 번역본 조판이 끝났습니다. rebind에서 원문/번역을 바꿔 보거나 번역본 PDF를 받을 수 있습니다."))
             return 1 if broken else 0
         if state == "error":
-            print(f"✗ 조판 실패: {st.get('message')}")
+            # the app's status message is a Korean template with message_vars (rebind/server.py)
+            message = str(st.get("message") or "")
+            try:
+                message = message.format(**(st.get("message_vars") or {}))
+            except (KeyError, IndexError, ValueError):
+                pass
+            print(_t("✗ 조판 실패: {message}", message=message))
             return 1
         pct = int((st.get("progress") or 0) * 100) // 10 * 10
         if pct != last:
-            print(f"  조판 중 {pct}%", flush=True)
+            print(_t("  조판 중 {pct}%", pct=pct), flush=True)
             last = pct
         time.sleep(2)
 

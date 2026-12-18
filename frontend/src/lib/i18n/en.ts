@@ -221,6 +221,17 @@ export const en: Record<string, string> = {
   완료: "Done",
   "번역본 조판 대기 중": "Waiting to typeset translation",
   "다시 조판 대기 중": "Waiting to re-typeset",
+  "페이지 분석 중 {page}/{total}": "Analyzing page {page}/{total}",
+  "구조 정리 중: {title}": "Organizing structure: {title}",
+  "문서 읽는 중": "Reading document",
+  "문서 정리 중": "Cleaning up document",
+  "본문 변환 중": "Converting text",
+  "본문 변환 중: {title}": "Converting text: {title}",
+  "변환 완료": "Conversion complete",
+  "페이지 조판 중: {title}": "Typesetting: {title}",
+  "번역본 페이지 조판 중: {title}": "Typesetting translation: {title}",
+  "번역본 PDF 합치는 중": "Merging translated PDF",
+  "번역본 완료": "Translation done",
 
   // server: error details
   "PDF, EPUB, HTML, Markdown, DOCX 파일만 올릴 수 있습니다":
@@ -231,6 +242,19 @@ export const en: Record<string, string> = {
   "없는 테마입니다": "Theme not found",
   "제목을 입력하세요": "Enter a title",
   "아직 PDF가 만들어지지 않았습니다": "The PDF hasn’t been created yet",
+  "PDF를 만들려면 Chrome이나 Edge 같은 Chromium 계열 브라우저가 필요합니다":
+    "Making PDFs requires a Chromium-based browser such as Chrome or Edge",
+  "{key}: 렌더 페이지를 열 수 없습니다 (HTTP {status})":
+    "{key}: couldn’t open the render page (HTTP {status})",
+  "{key}: 조판이 끝나지 않았습니다 {errors}":
+    "{key}: typesetting didn’t finish {errors}",
+  "{key}: 조판 오류 — {error}": "{key}: typesetting error — {error}",
+  "스캔 PDF는 지원하지 않습니다 (글자 정보가 없는 PDF)":
+    "Scanned PDFs aren’t supported (the PDF has no text)",
+  "지원하지 않는 형식입니다: {ext}": "Unsupported format: {ext}",
+  "업데이트 정보를 받지 못했습니다: {error}":
+    "Couldn’t get update information: {error}",
+  "지원하지 않는 언어입니다: {lang}": "Unsupported language: {lang}",
 
   // built-in themes (web/themes/themes.json)
   기본: "Default",
