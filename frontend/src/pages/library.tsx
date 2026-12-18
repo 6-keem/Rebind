@@ -156,7 +156,7 @@ export function LibraryPage() {
   }, [books, query, sort])
 
   return (
-    <Page>
+    <Page wide>
       <PageHeader
         title={t("보관함")}
         actions={<UploadButton onUploaded={refresh} />}
@@ -215,7 +215,7 @@ export function LibraryPage() {
                   {t("‘{query}’에 맞는 책이 없습니다", { query: query.trim() })}
                 </p>
               ) : (
-                <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-x-4 gap-y-6">
                   {shown.map((b) => (
                     <BookCard key={b.id} book={b} onChanged={refresh} />
                   ))}
