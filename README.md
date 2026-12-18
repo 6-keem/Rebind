@@ -61,7 +61,7 @@ Environment variables:
 | `REBIND_DATA`        | `./data`                   | Library folder (books are kept in `books/`)   |
 | `REBIND_PORT`        | `8765`                     | Server port                                   |
 | `REBIND_BROWSER`     | first Chrome/Edge found    | Path to the Chromium-based browser to use     |
-| `REBIND_UPDATE_FEED` | none                       | URL of the update feed JSON (see `server.py`) |
+| `REBIND_UPDATE_FEED` | GitHub latest release      | Update feed URL (see `server.py`)             |
 
 ## Desktop build
 
