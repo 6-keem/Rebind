@@ -1,4 +1,4 @@
-# Rebind
+<h1><img src="docs/images/icon.png" width="64" height="64" align="absmiddle" alt=""> Rebind</h1>
 
 Re-typeset hard-to-read PDF and EPUB books into a clean book layout.
 
