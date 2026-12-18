@@ -5,6 +5,7 @@ derived from the document itself: body size is the most common font size,
 heading levels are the larger/bold styles ranked by size, running heads are
 lines repeated at the top or bottom of many pages, code is monospace text,
 tables come from ruling lines, figures from images and clusters of drawings.
+Scanned books with an OCR text layer are read through ocr.py.
 """
 from __future__ import annotations
 
@@ -17,9 +18,10 @@ from pathlib import Path
 
 import pdfplumber
 
-from . import pdftext
+from . import ocr, pdftext
 from .errors import MessageError
-from .extract import TERMINAL, Blk, Emitter, Line, Run, collect_headings, new_id, norm, plain, push, restyle, trim
+from . import extract
+from .extract import TERMINAL, Blk, Emitter, Line, Run, collect_headings, new_id, plain, push, restyle, trim
 
 logging.getLogger("pdfminer").setLevel(logging.ERROR)  # pdfplumber's parser warns about every odd font
 
@@ -32,6 +34,7 @@ CAPTION = re.compile(r"^(Figure|Fig\.|Table|Tab\.|Listing|Example|그림|표|도
 NUMBERED_HEAD = re.compile(r"^(\d+(\.\d+)*\.?|[A-Z]\.|[IVX]+\.)\s+\S")
 FOOTNOTE_MARK = re.compile(r"^\s*(\d{1,3}|[*†‡§¶])\s*")
 TOC_LINE = re.compile(r"(\.\s?){4,}\s*[\dxivlc]+\s*$", re.I)
+WORDY = re.compile(r"[가-힣]{2}|[A-Za-z]{3}")
 CHAPTER_PREFIX = re.compile(r"^(chapter|chap\.|part|제)\s*\d+\s*(장|부)?\s*[.:—–-]?\s*", re.I)
 
 KIND_BY_TITLE = [
@@ -42,6 +45,12 @@ KIND_BY_TITLE = [
     (re.compile(r"^(appendix|glossary|bibliography|references|notes|afterword|epilogue|about the|colophon|"
                 r"부록|용어|참고\s*문헌|후기|맺음말)", re.I), "back"),
 ]
+
+
+def norm(s: str) -> str:
+    """Letters and digits only, for comparing titles (extract.norm keeps ASCII only, so all Korean
+    titles would compare equal)."""
+    return re.sub(r"[\W_]+", "", s.lower())
 
 
 # ---------------------------------------------------------------- detection
@@ -80,6 +89,7 @@ class Survey:
     words: set = field(default_factory=set)  # vocabulary, to tell line-break hyphens from real ones
     page_h: float = 792.0
     page_w: float = 612.0
+    scan: ocr.Scan | None = None  # a scanned book: sizes and weights come from the scan
 
 
 def survey(doc: pdftext.Document) -> Survey:
@@ -119,15 +129,15 @@ def survey(doc: pdftext.Document) -> Survey:
     return st
 
 
-def ensure_text(doc: pdftext.Document):
+def ensure_text(doc: pdftext.Document) -> bool:
+    """Whether the book is a scan with an OCR text layer (an error if it has no text at all)."""
     n = min(doc.page_count, 12)
     chars = sum(len(doc.text(i).strip()) for i in range(n))
     if chars < 40 * n:
         raise MessageError("스캔 PDF는 지원하지 않습니다 (글자 정보가 없는 PDF)")
     # an OCR'd scan has text, but only as an invisible layer over each page's image
     sample = range(0, doc.page_count, max(1, doc.page_count // 40))
-    if sum(pdftext.scanned(doc[i], doc.objects(i)) for i in sample) >= len(sample) / 2:
-        raise MessageError("스캔 PDF는 아직 지원하지 않습니다 (OCR 글자 층이 있는 스캔본)")
+    return sum(pdftext.scanned(doc[i], doc.objects(i)) for i in sample) >= len(sample) / 2
 
 
 # ---------------------------------------------------------------- page reading
@@ -297,7 +307,14 @@ def read_page(doc: pdftext.Document, pno: int, st: Survey, img_dir: Path, tables
     table_rects = [pdftext.Rect(bbox) for bbox, _ in tables]
 
     text = {"blocks": doc.blocks(pno)}
-    # raster images
+    if st.scan:
+        img, paper = ocr.page_image(page)
+        found = ocr.restyle(text["blocks"], img, paper, st.scan)
+        cover = pno == 0 and sum(len(s["text"]) for b in found for l in b["lines"] for s in l["spans"]) < 200
+        for r in [page_rect] if cover else ocr.figures(img, paper, found, st.scan):
+            figure(r)
+        text["blocks"] = ocr.drop_inside(found, figures)
+    # raster images (a scan's are all in the page picture)
     for b in text["blocks"]:
         if b["type"] == 1:
             r = pdftext.Rect(b["bbox"])
@@ -398,7 +415,8 @@ def reading_order(blocks: list[Blk], W: float) -> list[Blk]:
 # ---------------------------------------------------------------- styles and parts
 
 def glue(lines: list[Line], words: set | None = None) -> list[Run]:
-    """Join lines into one run list, undoing end-of-line hyphenation (when the joined word occurs elsewhere)."""
+    """Join lines into one run list, undoing end-of-line hyphenation and Korean breaks inside a word
+    (when the joined word occurs elsewhere)."""
     out: list[Run] = []
     for ln in lines:
         runs = [Run(**r.__dict__) for r in ln.runs]
@@ -410,6 +428,9 @@ def glue(lines: list[Line], words: set | None = None) -> list[Run]:
             tail = re.match(r"[a-z]+", nxt)
             if prev.endswith("\u00ad") or (head and tail and (words is None or (head.group(1) + tail.group(0)).lower() in words)):
                 out[-1].text = prev[:-1]
+            elif words and (k := re.search(r"[가-힣]+$", prev)) and (m := re.match(r"[가-힣]+", nxt)) \
+                    and k.group(0) + m.group(0) in words:
+                pass
             elif not prev.endswith(("-", "—", "/")):
                 push(out, Run(" ", i=out[-1].i and runs[0].i, link=out[-1].link if runs[0].link == out[-1].link else None))
         for r in runs:
@@ -444,11 +465,32 @@ def clean_title(title: str) -> str:
     return re.sub(r"^\d+(\.\d+)*\.?\s+", "", CHAPTER_PREFIX.sub("", t)) or t
 
 
-def plan_parts(doc: pdftext.Document, pages: dict[int, list[Blk]], styles: list[tuple], body: float):
-    """Returns (parts, level map). Parts: dicts with key/kind/title and a start (page, y)."""
+def openers(pages: dict[int, list[Blk]], body: float) -> list[dict]:
+    """Chapter starts in a scanned book (which has no outline): pages with next to no running text
+    whose largest line is a large heading. Returns parts like plan_parts, with the title's size."""
+    out, used = [], Counter()
+    for pno in sorted(pages):
+        text = [b for b in pages[pno] if b.kind == "text"]
+        used.update(style_key(b.size, b.bold) for b in text)
+        big = [b for b in text if b.size >= body * 1.8 and WORDY.search(b.text) and len(b.text) <= 80]
+        if big and sum(len(b.text) for b in text if b.size <= body * 1.1) < 300:
+            b = max(big, key=lambda b: (b.bold, b.size))
+            out.append({"title": b.text, "start": (pno, 0), "size": b.size, "style": style_key(b.size, b.bold)})
+    # a section heading on a page of code or pictures looks the same; its style is common elsewhere
+    mine = Counter(p["style"] for p in out)
+    return [p for p in out if used[p["style"]] <= 3 * mine[p["style"]]]
+
+
+def plan_parts(doc: pdftext.Document, pages: dict[int, list[Blk]], styles: list[tuple], body: float,
+               starts: list[dict] | None = None):
+    """Returns (parts, level map). Parts: dicts with key/kind/title and a start (page, y).
+    starts: part starts found some other way (see openers)."""
     toc = [e for e in pdftext.toc(doc) if e[0] == 1 and e[2] >= 1]
     parts: list[dict] = []
-    if toc and doc.page_count >= 30 and len(toc) >= 2:
+    if starts and len(starts) >= 2:
+        parts = starts
+        top = min(p["size"] for p in starts)
+    elif toc and doc.page_count >= 30 and len(toc) >= 2:
         for lvl, title, pg, y in toc:
             parts.append({"title": title.strip(), "start": (pg - 1, y - 4)})
         # the part titles' style marks the "title" level; smaller styles become h2..h4
@@ -756,11 +798,14 @@ def walk_runs(nodes: list[dict], page=None):
                     yield c, pg
 
 
-def book_title(doc: pdftext.Document, pages: dict[int, list[Blk]], path: Path) -> str:
+def book_title(doc: pdftext.Document, pages: dict[int, list[Blk]], path: Path, scan: bool = False) -> str:
     t = (doc.metadata or {}).get("title") or ""
     if t.strip() and not re.search(r"\.(docx?|pdf|tex|indd)$|^microsoft word|^untitled", t.strip(), re.I):
         return t.strip()
-    first = [b for pno in sorted(pages)[:2] for b in pages[pno] if b.kind == "text" and len(b.text) <= 160]
+    nos = sorted(pages)
+    if scan:  # past the cover picture and blank leaves
+        nos = [pno for pno in nos if any(b.kind == "text" and WORDY.search(b.text) for b in pages[pno])]
+    first = [b for pno in nos[:2] for b in pages[pno] if b.kind == "text" and len(b.text) <= 160]
     if first:
         return max(first, key=lambda b: b.size).text
     return path.stem
@@ -772,8 +817,11 @@ def convert(pdf_path: str | Path, out_dir: str | Path, progress=lambda pct, msg,
     img_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "parts").mkdir(exist_ok=True)
     doc = pdftext.Document(pdf_path)
-    ensure_text(doc)
+    scanned = ensure_text(doc)
     st = survey(doc)
+    if scanned:
+        st.scan = ocr.study(doc, range(0, doc.page_count, max(1, doc.page_count // 40)))
+        st.body = st.scan.body
 
     pages: dict[int, list[Blk]] = {}
     tables_pdf = pdfplumber.open(pdf_path)  # for table detection only: it reads pages slowly
@@ -783,13 +831,36 @@ def convert(pdf_path: str | Path, out_dir: str | Path, progress=lambda pct, msg,
             progress(pno / doc.page_count * 0.8, "페이지 분석 중 {page}/{total}", {"page": pno + 1, "total": doc.page_count})
     tables_pdf.close()
 
-    st.words = {w.lower() for bl in pages.values() for b in bl if b.kind == "text" for w in re.findall(r"[A-Za-z]{4,}", b.text)}
-    title = book_title(doc, pages, pdf_path)
+    st.words = {w.lower() for bl in pages.values() for b in bl if b.kind == "text" for w in re.findall(r"[A-Za-z]{4,}|[가-힣]{3,}", b.text)}
+    title = book_title(doc, pages, pdf_path, st.scan is not None)
     styles = heading_styles(pages, st.body)
-    found, levels = plan_parts(doc, pages, styles, st.body)
+    if st.scan:  # OCR noise makes one-off and regular-weight styles; printed headings are bold
+        used = defaultdict(set)
+        for pno, bl in pages.items():
+            for b in bl:
+                if b.kind == "text":
+                    used[style_key(b.size, b.bold)].add(pno)
+        styles = [s for s in styles if s[1] and len(used[s]) >= max(3, doc.page_count / 100)]
+    starts = None
+    if st.scan:
+        starts = openers(pages, st.body)
+        for p in starts:
+            pno = p["start"][0]  # an opener's other text is its own contents list and decoration
+            pages[pno] = [b for b in pages[pno] if b.kind != "text" or b.text == p["title"]]
+            # the chapter's title again, in a band atop its first page
+            pages[pno + 1] = [b for b in pages.get(pno + 1, []) if b.kind != "text" or b.y0 > st.page_h * 0.25
+                              or norm(p["title"]) not in norm(b.text)]
+        prev = False
+        for pno in sorted(pages):  # the book's own contents pages: entries ending in page numbers on the right
+            n = sum(1 for b in pages[pno] if b.kind == "text" for l in b.lines
+                    if l.x1 > st.page_w * 0.6 and re.fullmatch(r"(.*\D\s)?\d{1,3}", l.text.strip()))
+            prev = n >= 5 or prev and n >= 2
+            if prev:
+                pages[pno] = []
+    found, levels = plan_parts(doc, pages, styles, st.body, starts)
     heads = [b.text for bl in pages.values() for b in bl
              if b.kind == "text" and isinstance(levels.get(style_key(b.size, b.bold)), int) and len(b.text) <= 160]
-    numbered = not heads or sum(bool(NUMBERED_HEAD.match(h)) for h in heads) < len(heads) * 0.5
+    numbered = not st.scan and (not heads or sum(bool(NUMBERED_HEAD.match(h)) for h in heads) < len(heads) * 0.5)
 
     # cover: a first page that is essentially one picture
     parts: list[dict] = []
@@ -804,7 +875,7 @@ def convert(pdf_path: str | Path, out_dir: str | Path, progress=lambda pct, msg,
     keys = set()
 
     def make(title_, kind, blocks, src_title=""):
-        key = "front" if kind == "front" else norm(title_)[:20] or f"part{len(parts)}"
+        key = "front" if kind == "front" else extract.norm(title_)[:20] or f"part{len(parts)}"  # ASCII: it names files
         if kind == "front" and parts and parts[-1]["kind"] == "front":
             parts[-1]["blocks"] += blocks  # one front-matter part
             return
@@ -827,8 +898,8 @@ def convert(pdf_path: str | Path, out_dir: str | Path, progress=lambda pct, msg,
             end = starts[i + 1] if i + 1 < len(found) else (10**9, 0)
             blocks = [b for b in all_blocks if p["start"] <= (b.page, b.y0) < end]
             kind = kind_for(clean_title(p["title"]))
-            if norm(p["title"]) == norm(title):
-                kind = "front"  # the title page's own bookmark
+            if norm(p["title"]) == norm(title):  # the title page's own bookmark, or the back cover
+                kind = "back" if any(q["kind"] == "chapter" for q in parts) else "front"
             if kind == "toc" or not blocks:
                 continue  # the source's own contents pages are replaced by a generated one
             make(clean_title(p["title"]) if kind == "chapter" else p["title"], kind, blocks, p["title"])
