@@ -7,6 +7,10 @@ Rebind extracts the text, figures and structure of a book into a common format
 [Paged.js](https://pagedjs.org) in the Chromium browser already installed on your machine,
 producing a readable PDF in the theme of your choice.
 
+![A PDF printed from a web page (left) and the same text re-typeset by Rebind in the classic theme (right)](docs/images/before-after.png)
+
+<sub>Left: a sample article printed to PDF from Chrome. Right: the first two pages Rebind makes from it.</sub>
+
 ## Features
 
 - **Inputs:** PDF, EPUB, HTML, Markdown and DOCX.
