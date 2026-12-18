@@ -1,0 +1,257 @@
+/* Book layout — modelled on a Korean technical-book page design:
+   facing pages, serif body with generous leading, sans headings,
+   running heads (folio | title), gray sidebars, ruled tables. */
+
+@font-face { font-family: "Book Serif"; src: url(vendor/fonts/source-serif-4-latin-400-normal.woff2) format("woff2"); font-weight: 400; font-style: normal; }
+@font-face { font-family: "Book Serif"; src: url(vendor/fonts/source-serif-4-latin-ext-400-normal.woff2) format("woff2"); font-weight: 400; font-style: normal; unicode-range: U+0100-024F, U+1E00-1EFF; }
+@font-face { font-family: "Book Serif"; src: url(vendor/fonts/source-serif-4-latin-400-italic.woff2) format("woff2"); font-weight: 400; font-style: italic; }
+@font-face { font-family: "Book Serif"; src: url(vendor/fonts/source-serif-4-latin-ext-400-italic.woff2) format("woff2"); font-weight: 400; font-style: italic; unicode-range: U+0100-024F, U+1E00-1EFF; }
+@font-face { font-family: "Book Serif"; src: url(vendor/fonts/source-serif-4-latin-600-normal.woff2) format("woff2"); font-weight: 600; font-style: normal; }
+@font-face { font-family: "Book Serif"; src: url(vendor/fonts/source-serif-4-latin-600-italic.woff2) format("woff2"); font-weight: 600; font-style: italic; }
+@font-face { font-family: "Book Serif"; src: url(vendor/fonts/source-serif-4-latin-700-normal.woff2) format("woff2"); font-weight: 700; font-style: normal; }
+@font-face { font-family: "Book Sans"; src: url(vendor/fonts/source-sans-3-latin-400-normal.woff2) format("woff2"); font-weight: 400; font-style: normal; }
+@font-face { font-family: "Book Sans"; src: url(vendor/fonts/source-sans-3-latin-ext-400-normal.woff2) format("woff2"); font-weight: 400; font-style: normal; unicode-range: U+0100-024F, U+1E00-1EFF; }
+@font-face { font-family: "Book Sans"; src: url(vendor/fonts/source-sans-3-latin-400-italic.woff2) format("woff2"); font-weight: 400; font-style: italic; }
+@font-face { font-family: "Book Sans"; src: url(vendor/fonts/source-sans-3-latin-ext-400-italic.woff2) format("woff2"); font-weight: 400; font-style: italic; unicode-range: U+0100-024F, U+1E00-1EFF; }
+@font-face { font-family: "Book Sans"; src: url(vendor/fonts/source-sans-3-latin-600-normal.woff2) format("woff2"); font-weight: 600; font-style: normal; }
+@font-face { font-family: "Book Sans"; src: url(vendor/fonts/source-sans-3-latin-700-normal.woff2) format("woff2"); font-weight: 700; font-style: normal; }
+@font-face { font-family: "Book Mono"; src: url(vendor/fonts/jetbrains-mono-latin-400-normal.woff2) format("woff2"); font-weight: 400; font-style: normal; }
+@font-face { font-family: "Book Mono"; src: url(vendor/fonts/jetbrains-mono-latin-400-italic.woff2) format("woff2"); font-weight: 400; font-style: italic; }
+@font-face { font-family: "Book Mono"; src: url(vendor/fonts/jetbrains-mono-latin-700-normal.woff2) format("woff2"); font-weight: 700; font-style: normal; }
+
+:root {
+  /* Korean fallbacks (system fonts) for documents with Hangul */
+  --serif: "Book Serif", "Book Serif KR", "Noto Serif KR", "AppleMyungjo", Georgia, serif;
+  --sans: "Book Sans", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", "Helvetica Neue", Arial, sans-serif;
+  --mono: "Book Mono", Menlo, "Apple SD Gothic Neo", monospace;
+  --ink: #1d1d1d;
+  --mute: #6b6b6b;
+  --rule: #9a9a9a;
+  --box: #ececec;
+}
+/* Japanese / Chinese text (a translation) needs its own fonts: Korean fonts draw kanji/hanzi in Korean forms */
+html:lang(ja) {
+  --serif: "Book Serif", "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
+  --sans: "Book Sans", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", sans-serif;
+}
+html:lang(zh) {
+  --serif: "Book Serif", "Songti SC", "STSong", "SimSun", "Noto Serif SC", serif;
+  --sans: "Book Sans", "PingFang SC", "Heiti SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+}
+
+
+@page {
+  size: 183mm 235mm;
+  margin: 24mm 18mm 21mm 22mm;
+}
+@page :left  { margin-left: 18mm; margin-right: 22mm; }
+@page :right { margin-left: 22mm; margin-right: 18mm; }
+
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 9.6pt;
+  line-height: 1.72;
+  color: var(--ink);
+  text-align: justify;
+  hyphens: auto;
+  font-kerning: normal;
+  font-variant-ligatures: common-ligatures;
+}
+
+/* ------------------------------------------------------------ running heads */
+.pagedjs_pagebox { position: relative; }
+.runhead {
+  position: absolute; top: 10.5mm;
+  display: flex; align-items: center; gap: 2.6mm;
+  font: 400 7pt/1 var(--sans); color: #555; letter-spacing: 0.01em;
+}
+.runhead .folio { font-size: 8.6pt; color: #444; }
+.runhead .bar { width: 0.5pt; height: 3.6mm; background: #999; }
+.runhead b { font-weight: 700; color: #333; }
+.rh-left  { left: 10mm; }
+.rh-right { right: 10mm; }
+
+/* ------------------------------------------------------------ openers */
+.opener { text-align: right; margin: 0 0 0 auto; height: 92mm; }
+.opener .rule { width: 21mm; height: 0.9pt; background: #3a3a3a; margin: 0 0 0 auto; }
+.opener .op-num {
+  font: 700 58pt/1 var(--sans); color: #4a4a4a; letter-spacing: -0.02em;
+  margin: 5mm 0 5.5mm;
+}
+.opener .op-title {
+  font: 700 21pt/1.32 var(--sans); color: #2a2a2a; letter-spacing: -0.005em;
+  margin: 6mm 0 5mm 18mm; text-align: right; hyphens: manual;
+}
+.plain-opener { margin: 2mm 0 9mm; }
+.plain-opener h1 { font: 700 17pt/1.3 var(--sans); color: #2a2a2a; margin: 0; text-align: left; }
+
+/* ------------------------------------------------------------ headings */
+h1, h2, h3, h4, h5 { font-family: var(--sans); text-align: left; hyphens: manual; break-after: avoid; color: #262626; }
+h1 { font-size: 16pt; font-weight: 700; margin: 0 0 6mm; line-height: 1.3; }
+h2 {
+  font-size: 14.2pt; font-weight: 700; line-height: 1.3;
+  margin: 9mm 0 3.2mm; padding-bottom: 1.6mm; border-bottom: 0.8pt solid #a9a9a9;
+}
+h3 { font-size: 11.6pt; font-weight: 600; line-height: 1.35; margin: 7.5mm 0 2.4mm; }
+h4 { font-size: 10.2pt; font-weight: 600; line-height: 1.35; margin: 6mm 0 2mm; }
+h2 .num, h3 .num, h4 .num { margin-right: 0.45em; font-weight: inherit; }
+h3 .num, h4 .num { font-weight: 400; color: #444; }
+h2.refs-head { border-bottom: none; font-size: 12pt; margin-top: 10mm; }
+
+/* ------------------------------------------------------------ text */
+p { margin: 0 0 0.62em; orphans: 2; widows: 2; }
+/* Paged.js justifies the last line of anything split across pages; that should
+   only apply to the split paragraph itself, not be inherited from containers. */
+.content[data-split-to], aside[data-split-to], blockquote[data-split-to], ul[data-split-to],
+ol[data-split-to], li[data-split-to], figure[data-split-to], .note-body[data-split-to] { text-align-last: auto; }
+em { font-style: italic; }
+strong { font-weight: 600; }
+sup, sub { font-size: 0.68em; line-height: 0; }
+code { font-family: var(--mono); font-size: 0.86em; letter-spacing: -0.01em; hyphens: none; }
+a { color: inherit; text-decoration: none; }
+a.ext { overflow-wrap: anywhere; }
+sup.cite { font-family: var(--sans); font-size: 0.62em; color: #555; letter-spacing: 0; vertical-align: super; line-height: 0; }
+.sec { font-family: var(--sans); font-size: 0.9em; }
+p.term { font-family: var(--sans); font-weight: 600; font-size: 9.2pt; margin: 3.2mm 0 0.5mm; break-after: avoid; }
+p.indent1, p.indent2, p.indent3 { margin-left: 6mm; }
+p.center { text-align: center; }
+p.subtitle { font-family: var(--sans); font-size: 12pt; text-align: left; color: #444; margin: 0 0 2mm; }
+
+/* ------------------------------------------------------------ lists */
+ul, ol { margin: 0.2em 0 0.9em; padding-left: 0; }
+ul > li, ol > li {
+  font-family: var(--sans); font-size: 8.9pt; line-height: 1.82; text-align: justify;
+  margin: 0 0 0.4em 6.5mm; padding-left: 3.2mm;
+}
+ul > li { list-style: none; position: relative; }
+ul > li::before {
+  content: ""; position: absolute; left: -0.6mm; top: 0.72em;
+  width: 1.5mm; height: 1.5mm; background: #3a3a3a;
+}
+ol > li::marker { font-weight: 600; }
+li > p { margin: 0 0 0.3em; }
+li ul, li ol { margin: 0.2em 0 0.3em; }
+li li { margin-left: 2mm; }
+li li::before { background: #888 !important; }
+
+/* ------------------------------------------------------------ quotes */
+blockquote { margin: 0 4mm 5mm 6mm; font-style: italic; }
+blockquote p { margin-bottom: 0.3em; }
+blockquote em { font-style: normal; }
+blockquote p em:only-child, blockquote > p > em { font-style: italic; }
+blockquote .attrib, p.attrib { font-style: normal; text-align: right; color: #444; font-size: 9pt; }
+
+/* ------------------------------------------------------------ sidebar & notes */
+aside.sidebar {
+  background: var(--box); padding: 4.5mm 5.5mm 3.5mm; margin: 5mm 0 6mm;
+  font-family: var(--sans); font-size: 8.7pt; line-height: 1.85;
+  box-decoration-break: clone; -webkit-box-decoration-break: clone;
+}
+aside.sidebar h5 {
+  font: 700 10.2pt/1.4 var(--sans); margin: 0 0 2.2mm; text-transform: none; letter-spacing: 0;
+}
+aside.sidebar li { font-size: 8.5pt; }
+aside.sidebar p { margin-bottom: 0.5em; }
+
+aside.note {
+  display: grid; grid-template-columns: 12mm 1fr; column-gap: 4.5mm; align-items: center;
+  margin: 5mm 0 6mm; font-family: var(--sans); font-size: 8.6pt; line-height: 1.85;
+  break-inside: avoid;
+}
+aside.note::before {
+  content: ""; width: 12mm; height: 13mm; align-self: start;
+  background: no-repeat center / contain url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 52'%3E%3Crect x='1' y='1' width='46' height='50' fill='none' stroke='%23333' stroke-width='1.6'/%3E%3Cpath d='M14 36 L31 15 l5 4 L19 40 l-6.5 2.5z' fill='%23333'/%3E%3Cpath d='M12 45 h24' stroke='%23333' stroke-width='1.6'/%3E%3C/svg%3E");
+}
+aside.note-tip::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 52'%3E%3Crect x='1' y='1' width='46' height='50' fill='none' stroke='%23333' stroke-width='1.6'/%3E%3Ccircle cx='24' cy='22' r='9' fill='%23333'/%3E%3Crect x='20' y='32' width='8' height='7' fill='%23333'/%3E%3Cpath d='M19 43 h10' stroke='%23333' stroke-width='2'/%3E%3C/svg%3E");
+}
+aside.note-warning::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 52'%3E%3Crect x='1' y='1' width='46' height='50' fill='none' stroke='%23333' stroke-width='1.6'/%3E%3Cpath d='M24 10 L41 41 H7z' fill='%23333'/%3E%3Crect x='22.3' y='20' width='3.4' height='12' fill='%23fff'/%3E%3Crect x='22.3' y='34.5' width='3.4' height='3.4' fill='%23fff'/%3E%3C/svg%3E");
+}
+.note-body p:last-child { margin-bottom: 0; }
+
+/* ------------------------------------------------------------ code */
+.example { margin: 3mm 0 5mm; }
+.example .caption { font: 400 8pt/1.5 var(--sans); margin: 0 0 1.6mm; text-align: left; }
+pre {
+  margin: 0; padding: 3mm 4mm; background: #f4f4f4; border-left: 1.2pt solid #c8c8c8;
+  font-family: var(--mono); font-size: 7.6pt; line-height: 1.55; text-align: left;
+  white-space: pre-wrap; overflow-wrap: anywhere; hyphens: none;
+}
+pre code { font-size: inherit; }
+pre .ln { display: block; min-height: 1.55em; }
+
+/* ------------------------------------------------------------ tables */
+figure { margin: 0; }
+figure.table { margin: 4mm 0 6mm; }
+figure.table figcaption, figure.fig figcaption {
+  font: 400 8pt/1.5 var(--sans); color: #333; text-align: left; margin: 0 0 1.6mm;
+}
+.label { font-weight: 700; }
+table {
+  width: 100%; border-collapse: collapse; font-family: var(--sans); font-size: 8.3pt; line-height: 1.6;
+  border-top: 1pt solid #555; border-bottom: 1pt solid #555; text-align: left; hyphens: auto;
+}
+th { background: #f1f1f1; font-weight: 600; padding: 1.6mm 2.2mm; border-bottom: 0.7pt solid #777; vertical-align: bottom; }
+td { padding: 1.4mm 2.2mm; border-bottom: 0.4pt solid #cfcfcf; vertical-align: top; }
+tr { break-inside: avoid; }
+
+/* ------------------------------------------------------------ figures */
+figure.fig { margin: 4mm 0 6mm; text-align: center; break-inside: avoid; }
+figure.fig img { max-width: 100%; max-height: 150mm; object-fit: contain; display: block; margin: 0 auto 2mm; }
+figure.fig figcaption { text-align: center; margin: 0; }
+
+/* ------------------------------------------------------------ references */
+ol.refs { padding-left: 7mm; margin: 0; }
+ol.refs > li {
+  font: 400 7.6pt/1.6 var(--sans); color: #333; margin: 0 0 1.2mm; padding-left: 1mm; text-align: left;
+  list-style: none; position: relative; margin-left: 0;
+}
+ol.refs > li::before { content: "[" attr(value) "]"; position: absolute; left: -7.5mm; width: 6.5mm; text-align: right; color: #555; }
+ol.refs a.ext { color: #333; }
+
+/* ------------------------------------------------------------ index */
+.kind-index .content { column-count: 2; column-gap: 7mm; column-fill: auto; }
+.kind-index .content p, .kind-index .content li {
+  font: 400 7.8pt/1.55 var(--sans); text-align: left; margin: 0 0 0.6mm; padding-left: 3mm; text-indent: -3mm; hyphens: none;
+}
+.kind-index .content ul { margin: 0; }
+.kind-index .content ul > li { margin-left: 3mm; padding-left: 3mm; }
+.kind-index .content ul > li::before { display: none; }
+.kind-index h3.letter { font-size: 11pt; margin: 4mm 0 1.5mm; border-bottom: 0.6pt solid #bbb; break-after: avoid; column-span: none; }
+
+/* ------------------------------------------------------------ front matter */
+.kind-front h1 { font-size: 15pt; }
+.kind-front blockquote { margin-left: 0; }
+.pagebreak { break-before: page; }
+.kind-cover img.cover { display: block; width: 100%; height: 100%; object-fit: contain; }
+
+/* ------------------------------------------------------------ table of contents */
+.toc-ch {
+  display: flex; align-items: baseline; font: 700 10.6pt/1.4 var(--sans); margin: 7mm 0 1.6mm;
+  padding-bottom: 1.2mm; border-bottom: 0.7pt solid #aaa; break-after: avoid;
+}
+.toc-ch .n { width: 9mm; flex: none; }
+.toc-row { display: flex; align-items: baseline; font: 400 8.8pt/1.85 var(--sans); padding-left: 9mm; }
+.toc-row.l3 { padding-left: 19mm; font-size: 8.2pt; color: #333; }
+.toc-row .n { width: 10mm; flex: none; color: #333; }
+.toc-row.l2 { font-weight: 600; }
+.toc-ch .t, .toc-row .t { flex: 1; text-align: left; }
+.toc-ch .pg, .toc-row .pg { width: 12mm; text-align: right; flex: none; font-weight: 400; color: #444; }
+
+/* code callout markers (❶❷…) */
+.callout { font-family: "Apple Symbols", "Segoe UI Symbol", "DejaVu Sans", sans-serif; font-weight: normal; color: #222; margin: 0 0.1em; }
+p > .callout:first-child { margin: 0 0.4em 0 0; }
+
+/* Korean. Justified text breaks between syllables, as printed Korean books do: breaking only
+   between words (keep-all) leaves wide gaps in justified lines. Headings and short labels keep
+   words whole. Hangul has no italic: emphasis stays upright (Latin keeps its real italic). */
+html:lang(ko) body { line-break: strict; line-height: 1.8; }
+html:lang(ko) :is(h1, h2, h3, h4, h5, h6, .op-title, figcaption, th, p.term, .toc-row, .toc-ch) { word-break: keep-all; }
+html:lang(ko) :is(em, i, cite, dfn) { font-synthesis: none; }
+/* emphasis in Korean books: gothic within the myeongjo text */
+/* line-height 1: an inline in another font/size otherwise enlarges its line box by a fraction of a
+   pixel in Chrome (the PDF) but not in WebKit (the app), and the pages drift apart */
+html:lang(ko) body :is(em, dfn) { font-family: var(--sans); font-size: 0.96em; line-height: 1; }
