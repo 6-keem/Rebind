@@ -1,0 +1,20 @@
+/* Viewer-only styles. Loaded with data-pagedjs-ignore: Paged.js strips @media screen
+   rules from the stylesheets it processes, so these live in their own file. */
+html { background: #d9d6d0; }
+.pagedjs_pages { padding: 24px 0 60px; }
+html .pagedjs_page { background: var(--paper, #fff); margin: 0 auto 24px; box-shadow: 0 0 0 1px rgba(0,0,0,.06), 0 1px 3px rgba(0,0,0,.06); }
+html body.spread .pagedjs_pages {
+  display: flex; flex-wrap: wrap; justify-content: flex-start;
+  width: calc(var(--pagedjs-width) * 2 + 2px); margin: 0 auto;
+}
+html body.spread .pagedjs_page { margin: 0 0 28px 0; }
+html body.spread .pagedjs_page.pagedjs_right_page { box-shadow: 0 0 0 1px rgba(0,0,0,.06), 1px 1px 3px rgba(0,0,0,.06); }
+html body.spread .pagedjs_page.pagedjs_left_page  { box-shadow: 0 0 0 1px rgba(0,0,0,.06), -1px 1px 3px rgba(0,0,0,.06); border-right: 1px solid #e6e6e6; }
+/* a part opens on a recto with no facing page loaded: centre it alone, later spreads stay left|right */
+html body.spread .pagedjs_page.pagedjs_first_page {
+  margin-left: calc(var(--pagedjs-width) / 2 + 1px); margin-right: calc(var(--pagedjs-width) / 2 + 1px);
+}
+.pagedjs_page a.xref:hover, .pagedjs_page a.cite:hover, .pagedjs_page a.ixref:hover, .pagedjs_page a.ext:hover { background: #fff3c4; cursor: pointer; }
+html.dark { background: #111; }
+html.dark body.spread .pagedjs_page.pagedjs_left_page { border-right-color: #333; }
+html.dark .pagedjs_page a.xref:hover, html.dark .pagedjs_page a.cite:hover, html.dark .pagedjs_page a.ixref:hover, html.dark .pagedjs_page a.ext:hover { background: #4a4224; }
