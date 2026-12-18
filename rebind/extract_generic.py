@@ -267,6 +267,21 @@ def find_tables(doc: pdftext.Document, pno: int, grids: dict) -> list[tuple[tupl
     return [(t.bbox, t.extract()) for t in found if len(t.rows) >= 2 and len(t.columns) >= 2]
 
 
+def drawn_bullets(drawings: list[dict]) -> list[tuple[pdftext.Rect, str]]:
+    """List markers drawn as shapes rather than set as characters (Chrome draws disc, circle and
+    square markers so): small round or square paths, as the bullet character each stands for."""
+    out = []
+    for d in drawings:
+        r, kinds = d["rect"], {it[0] for it in d["items"]}
+        if r is None or not (1.5 <= r.width <= 6 and abs(r.width - r.height) < 0.5):
+            continue
+        if kinds == {"c"}:
+            out.append((r, "•" if d["fill"] else "◦"))
+        elif kinds == {"re"} and d["fill"]:
+            out.append((r, "▪"))
+    return out
+
+
 def clusters(rects: list[pdftext.Rect], pad: float = 6) -> list[tuple[pdftext.Rect, int, bool]]:
     """Group nearby drawing boxes: (bbox, number of items, any curves)."""
     groups: list[list] = []
@@ -359,6 +374,7 @@ def read_page(doc: pdftext.Document, pno: int, st: Survey, img_dir: Path) -> lis
                 and not (chars > 40 and mono > 0.6 * chars) and not backdrop:
             figure(r)
 
+    bullets = drawn_bullets(drawings)
     for b in text["blocks"]:
         if b["type"] != 0:
             continue
@@ -378,7 +394,12 @@ def read_page(doc: pdftext.Document, pno: int, st: Survey, img_dir: Path) -> lis
                             or {int(y0 // 2) - 1, int(y0 // 2), int(y0 // 2) + 1} & st.bands):
                 continue  # running head/foot or folio
             runs, xs = span_runs(ln["spans"], link_at)
-            blk.lines.append(Line(*ln["bbox"], runs, xs))
+            x0, y0, x1, y1 = ln["bbox"]
+            mark = next(((r, c) for r, c in bullets if 0 < x0 - r.x1 < 15 and y0 < (r.y0 + r.y1) / 2 < y1), None)
+            if mark:
+                runs.insert(0, Run(mark[1] + " "))
+                x0 = mark[0].x0
+            blk.lines.append(Line(x0, y0, x1, y1, runs, xs))
             spans += ln["spans"]
         if not blk.lines:
             continue
@@ -575,7 +596,10 @@ def segments(b: Blk) -> list[list[Line]]:
             new = True
         elif out:
             prev = out[-1][-1]
-            indent = ln.x0 - min(l.x0 for l in out[-1]) > 8 and prev.x1 < b.x1 - 4
+            head = out[-1][0].text
+            # a list item's lines hang at its text, right of the marker
+            indent = ln.x0 - min(l.x0 for l in out[-1]) > 8 and prev.x1 < b.x1 - 4 \
+                and not (BULLET.match(head) or ORDERED.match(head))
             short = prev.x1 < b.x1 - width * 0.2 and TERMINAL.search(prev.text.strip()) and t[:1].isupper()
             new = (indent or short) and not b.code and len(b.lines) > 2
         if new:
@@ -696,7 +720,10 @@ class Flow:
         self.seen_body = True
         if self.part["kind"] == "index":
             for ln in b.lines:
-                self.para(self.glue([ln]), b)
+                runs = self.glue([ln])
+                if m := BULLET.match(ln.text):  # a subentry's marker
+                    strip_prefix(runs, len(m.group(0)))
+                self.para(runs, b)
             return
         for seg in segments(b):
             self.segment(seg, b)
