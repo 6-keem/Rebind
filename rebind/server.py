@@ -137,11 +137,13 @@ async def upload(file: UploadFile):
 
 
 # ---- updates --------------------------------------------------------------------------
-# Where releases are published isn't decided yet. Once it is, set UPDATE_FEED (or the
-# REBIND_UPDATE_FEED env var) to a JSON file like
+# Releases are published on GitHub; the feed is its latest-release API (tag, notes, assets).
+# REBIND_UPDATE_FEED may point elsewhere, also at a JSON file like
 #   {"version": "0.2.0", "notes": "…", "url": "https://…/rebind-0.2.0.dmg"}
-# and optionally per platform: {"version": …, "notes": …, "downloads": {"mac": url, "windows": url}}
-UPDATE_FEED = ""
+# optionally per platform: {"version": …, "notes": …, "downloads": {"mac": url, "windows": url}}
+UPDATE_FEED = "https://api.github.com/repos/6-keem/Rebind/releases/latest"
+# installer of each platform among a GitHub release's assets
+ASSET_TYPES = {"mac": (".dmg",), "windows": (".msi", ".exe"), "linux": (".AppImage", ".deb")}
 _update_url: str | None = None  # download link from the last check
 
 
@@ -171,15 +173,25 @@ def check_update():
     feed = os.environ.get("REBIND_UPDATE_FEED") or UPDATE_FEED
     if not feed:
         return {"current": current, "configured": False}
+    import urllib.error
     import urllib.request
 
+    plat = "mac" if sys.platform == "darwin" else "windows" if sys.platform == "win32" else "linux"
     try:
-        with urllib.request.urlopen(feed, timeout=10) as r:
+        req = urllib.request.Request(feed, headers={"Accept": "application/vnd.github+json", "User-Agent": "Rebind"})
+        with urllib.request.urlopen(req, timeout=10) as r:
             info = json.load(r)
+    except urllib.error.HTTPError as e:
+        if e.code == 404 and "api.github.com" in feed:  # nothing released yet
+            return {"current": current, "configured": True, "latest": "", "available": False, "notes": "", "url": None}
+        raise HTTPException(502, {"message": "업데이트 정보를 받지 못했습니다: {error}", "vars": {"error": str(e)}}) from e
     except Exception as e:
         raise HTTPException(502, {"message": "업데이트 정보를 받지 못했습니다: {error}", "vars": {"error": str(e)}}) from e
+    if "tag_name" in info:  # a GitHub release
+        assets = [a.get("browser_download_url", "") for a in info.get("assets") or []]
+        info = {"version": info["tag_name"].lstrip("v"), "notes": info.get("body") or "",
+                "url": next((u for u in assets if u.endswith(ASSET_TYPES[plat])), info.get("html_url"))}
     latest = str(info.get("version", ""))
-    plat = "mac" if sys.platform == "darwin" else "windows" if sys.platform == "win32" else "linux"
     url = (info.get("downloads") or {}).get(plat) or info.get("url")
     global _update_url
     _update_url = url
