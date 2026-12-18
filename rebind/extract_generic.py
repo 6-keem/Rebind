@@ -594,6 +594,7 @@ class Flow:
         self.notes: list[dict] = []
         self.last: dict | None = None  # last paragraph-like node (for continuations)
         self.last_blk: Blk | None = None
+        self.code_left = 0.0  # left edge of the last code block's lines
         self.lst: dict | None = None  # open list: {"node", "x"}
         self.pending_caption: list[Run] | None = None
         self.seen_body = False
@@ -764,8 +765,15 @@ class Flow:
     def code(self, b: Blk):
         cw = statistics_cw(b)
         left = min(l.x0 for l in b.lines)
+        prev = self.out[-1] if self.out else None
+        cont = prev and prev["t"] == "code" and self.last_blk is not None and self.last_blk.code
         lines = []
         prev_y = None
+        if cont and not self.st.scan and b.page == self.last_blk.page and left >= self.code_left - 1:
+            # a listing that blank lines cut into blocks: indent from its left edge, keep the blank lines
+            # (not in scans, where OCR'd x positions are too rough for indents)
+            left, prev_y = self.code_left, self.last_blk.y1
+        self.code_left = left
         for ln in b.lines:
             if prev_y is not None and ln.y0 - prev_y > (ln.y1 - ln.y0) * 0.9:
                 lines.append([])
@@ -773,8 +781,7 @@ class Flow:
             runs = [Run(pad)] + [Run(r.text, color=r.color) for r in ln.runs]
             lines.append([r for r in runs if r.text])
             prev_y = ln.y1
-        prev = self.out[-1] if self.out else None
-        if prev and prev["t"] == "code" and self.last_blk is not None and self.last_blk.code:
+        if cont:
             prev["lines"] += lines
         else:
             self.add({"t": "code", "lines": lines, "caption": self.pending_caption}, b)
