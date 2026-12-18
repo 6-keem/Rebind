@@ -4,7 +4,6 @@ Outputs desktop/build/server/ (the frozen Python server). Typesetting uses a
 Chromium-based browser already installed on the machine (see layout.installed_chromium).
 """
 import os
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -27,13 +26,8 @@ def main():
         "--name", "server", "--distpath", BUILD, "--workpath", BUILD / "pyinstaller",
         "--specpath", BUILD, "--add-data", f"{ROOT / 'web'}{os.pathsep}web",
         "--collect-all", "playwright", "--collect-all", "pypdfium2", "--collect-all", "pypdfium2_raw",
-        "--collect-binaries", "pymupdf", "--collect-submodules", "pymupdf", "--collect-all", "mammoth",
-        # PyMuPDF's optional layout analysis (an ONNX model, ~125 MB) is not used here
-        "--exclude-module", "pymupdf.layout", "--exclude-module", "onnxruntime",
+        "--collect-all", "mammoth",
         HERE / "server_entry.py", cwd=ROOT)
-    # data files of the excluded layout module, and C headers/libs for building against MuPDF
-    for d in ("layout", "mupdf-devel"):
-        shutil.rmtree(BUILD / "server" / "_internal" / "pymupdf" / d, ignore_errors=True)
 
 
 if __name__ == "__main__":

@@ -479,9 +479,8 @@ def cover(bid: str):
         return FileResponse(src)
     thumb = d / "cover.png"
     if not thumb.exists() or thumb.stat().st_mtime < src.stat().st_mtime:
-        import pymupdf
-        with pymupdf.open(src) as doc:
-            doc[0].get_pixmap(dpi=72).save(thumb)
+        import pypdfium2 as pdfium
+        pdfium.PdfDocument(str(src))[0].render(scale=1).to_pil().save(thumb)
     return FileResponse(thumb)
 
 

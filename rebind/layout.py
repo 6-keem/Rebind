@@ -12,8 +12,10 @@ import os
 import sys
 from pathlib import Path
 
-import pymupdf
 from playwright.sync_api import sync_playwright
+from pypdf import PdfReader, PdfWriter
+from pypdf.annotations import Link
+from pypdf.generic import ArrayObject, Fit, NameObject
 
 from . import translation
 from .render import layout_file, load_json
@@ -141,31 +143,44 @@ def build(book_dir: Path, base_url: str, progress=lambda pct, msg: None, transla
 
 
 def assemble(book: dict, layout: dict, pdf_dir: Path, links: dict, path: Path) -> Path:
-    out = pymupdf.open()
+    out = PdfWriter()
     phys_start: dict[str, int] = {}
+    same_part = []  # (page, rect, target page, left, top) in PDF space
     reading = [p for p in book["parts"]]
     for part in reading:
         key = part["key"]
         src = pdf_dir / f"{key}.pdf"
         if not src.exists():
             continue
-        if part["kind"] != "cover" and out.page_count % 2 == 1:
-            w, h = out[-1].rect.width, out[-1].rect.height
-            out.new_page(width=w, height=h)
-        base = phys_start[key] = out.page_count
-        with pymupdf.open(src) as d:
-            out.insert_pdf(d)
-            # same-part links (citations, figure/section refs): Chromium writes them as named
-            # destinations, which insert_pdf drops; PyMuPDF resolves them, so re-add as plain GOTO links
-            for i, pg in enumerate(d):
-                for ln in pg.get_links():
-                    if ln["kind"] == pymupdf.LINK_NAMED and ln.get("page", -1) >= 0:
-                        # the resolved target point is in PDF space (y from the bottom)
-                        to = pymupdf.Point(ln["to"].x, d[ln["page"]].rect.height - ln["to"].y)
-                        out[base + i].insert_link({"kind": pymupdf.LINK_GOTO, "from": ln["from"],
-                                                   "page": base + ln["page"], "to": to})
+        if part["kind"] != "cover" and len(out.pages) % 2 == 1:
+            box = out.pages[-1].mediabox
+            out.add_blank_page(width=box.width, height=box.height)
+        base = phys_start[key] = len(out.pages)
+        d = PdfReader(src)
+        # same-part links (citations, figure/section refs): Chromium writes them as named destinations,
+        # which do not survive the merge; resolve them and add them again as links to a page
+        dests = d.named_destinations
+        for i, pg in enumerate(d.pages):
+            keep = []
+            for ref in pg.get("/Annots") or []:
+                a = ref.get_object()
+                name = a.get("/Dest", (a.get("/A") or {}).get("/D"))
+                if a.get("/Subtype") == "/Link" and isinstance(name, str):
+                    dest = dests.get(name)
+                    if dest is not None:
+                        same_part.append((base + i, [float(v) for v in a["/Rect"]],
+                                          base + d.get_destination_page_number(dest), dest.left, dest.top))
+                    continue
+                keep.append(ref)
+            if keep:
+                pg[NameObject("/Annots")] = ArrayObject(keep)
+            elif "/Annots" in pg:
+                del pg["/Annots"]
+            out.add_page(pg)
+    for pno, rect, target, left, top in same_part:
+        out.add_annotation(pno, Link(rect=rect, target_page_index=target, fit=Fit.xyz(left, top, 0)))
 
-    # cross-part links
+    # cross-part links (rects are measured from the top of the page)
     for key, items in links.items():
         if key not in phys_start:
             continue
@@ -174,24 +189,34 @@ def assemble(book: dict, layout: dict, pdf_dir: Path, links: dict, path: Path) -
             if not a or a["part"] not in phys_start:
                 continue
             pno = phys_start[key] + ln["page"]
-            out[pno].insert_link({"kind": pymupdf.LINK_GOTO, "from": pymupdf.Rect(ln["rect"]),
-                                  "page": phys_start[a["part"]] + a["page"], "to": pymupdf.Point(0, 0)})
+            target = phys_start[a["part"]] + a["page"]
+            x0, y0, x1, y1 = ln["rect"]
+            h = float(out.pages[pno].mediabox.height)
+            top = float(out.pages[target].mediabox.height)
+            out.add_annotation(pno, Link(rect=(x0, h - y1, x1, h - y0), target_page_index=target,
+                                         fit=Fit.xyz(0, top, 0)))
 
-    toc = []
+    parents: list = []  # the outline item last added at each level
     for part in reading:
         key = part["key"]
         if key not in phys_start or part["kind"] == "cover":
             continue
         title = f'{part["num"]}. {part["title"]}' if part["kind"] == "chapter" else part["title"]
-        toc.append([1, title, phys_start[key] + 1])
+        entries = [(1, title, phys_start[key])]
         for h in part.get("headings", []):
             a = layout["anchors"].get(h["id"])
             if a:
                 t = f'{h["num"]} {h["text"]}' if h.get("num") else h["text"]
-                toc.append([min(h["level"], toc[-1][0] + 1), t, phys_start[key] + a["page"] + 1])
-    out.set_toc(toc)
-    out.set_metadata({"title": book["title"], "author": book.get("author", ""), "creator": "rebind"})
+                entries.append((min(h["level"], entries[-1][0] + 1), t, phys_start[key] + a["page"]))
+        for level, t, pno in entries:
+            del parents[level - 1:]
+            top = float(out.pages[pno].mediabox.height) - 36  # PyMuPDF's default: 72, 36 from the top left
+            parents.append(out.add_outline_item(t, pno, parent=parents[-1] if parents else None,
+                                                fit=Fit.xyz(72, top, 0), is_open=False))
+    out.add_metadata({"/Title": book["title"], "/Author": book.get("author", ""), "/Creator": "rebind"})
+    out.compress_identical_objects()
     tmp = path.with_suffix(".next.pdf")
-    out.save(tmp, garbage=3, deflate=True)
+    with open(tmp, "wb") as f:
+        out.write(f)
     os.replace(tmp, path)
     return path

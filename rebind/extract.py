@@ -17,9 +17,10 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import pymupdf
 import pypdfium2 as pdfium
 import pypdfium2.raw as raw
+
+from . import pdftext
 
 ZW = "​"
 NOTE_LABELS = {"NOTE": "note", "TIP": "tip", "WARNING": "warning", "IMPORTANT": "note", "CAUTION": "warning"}
@@ -160,8 +161,7 @@ def norm(s: str) -> str:
 class ItalicIndex:
     """Synthetic italics are drawn with a skewed text matrix; pdfium exposes it per char."""
 
-    def __init__(self, pdf: pdfium.PdfDocument, pno: int, height: float):
-        tp = pdf[pno].get_textpage()
+    def __init__(self, tp: pdfium.PdfTextPage, height: float):
         m = raw.FS_MATRIX()
         l, r, b, t = (ctypes.c_double() for _ in range(4))
         self.grid: dict[int, list[tuple[float, float, float]]] = defaultdict(list)
@@ -184,17 +184,18 @@ def is_gray(c, lo, hi):
     return c and abs(c[0] - c[1]) < 0.02 and abs(c[1] - c[2]) < 0.02 and lo <= c[0] <= hi
 
 
-def read_page(doc: pymupdf.Document, pdf: pdfium.PdfDocument, pno: int, img_dir: Path) -> list[Blk]:
+def read_page(doc: pdftext.Document, pno: int, img_dir: Path) -> list[Blk]:
     page = doc[pno]
-    W, H = page.rect.width, page.rect.height
-    italic = ItalicIndex(pdf, pno, H)
+    W, H = page.get_width(), page.get_height()
+    textpage = page.get_textpage()
+    italic = ItalicIndex(textpage, H)
 
     links = []
-    for ln in page.get_links():
-        if ln["kind"] == pymupdf.LINK_URI:
+    for ln in pdftext.links(doc, page):
+        if ln["kind"] == "uri":
             links.append((ln["from"], ("uri", ln["uri"])))
-        elif ln["kind"] == pymupdf.LINK_GOTO:
-            links.append((ln["from"], ("goto", ln["page"], ln["to"].y)))
+        elif ln["kind"] == "goto":
+            links.append((ln["from"], ("goto", ln["page"], ln["y"])))
 
     def link_at(x, y):
         for r, target in links:
@@ -203,7 +204,8 @@ def read_page(doc: pymupdf.Document, pdf: pdfium.PdfDocument, pno: int, img_dir:
         return None
 
     sidebars, boxes, rules, bullets = [], [], [], []
-    for d in page.get_drawings():
+    objs = doc.objects(pno)
+    for d in pdftext.drawings(page, objs):
         r, fill, stroke = d["rect"], d.get("fill"), d.get("color")
         if fill and r.height > 20 and r.width > 100 and is_gray(fill, 0.96, 0.975):
             sidebars.append(r)
@@ -218,7 +220,7 @@ def read_page(doc: pymupdf.Document, pdf: pdfium.PdfDocument, pno: int, img_dir:
     blocks: list[Blk] = []
     small: list[tuple] = []
     img_n = 0
-    for b in page.get_text("rawdict")["blocks"]:
+    for b in pdftext.text_blocks(page, doc.fonts, objs, textpage, images=True):
         x0, y0, x1, y1 = b["bbox"]
         if b["type"] == 1:
             if (x1 - x0) < 6 or (y1 - y0) < 6:
@@ -784,11 +786,11 @@ def group_containers(blocks: list[Blk]) -> list[list[Blk]]:
 
 # ------------------------------------------------------------------- parts
 
-def plan_parts(doc: pymupdf.Document) -> list[dict]:
-    toc = [t for t in doc.get_toc() if t[0] == 1]
+def plan_parts(doc: pdftext.Document) -> list[dict]:
+    toc = [t[:3] for t in pdftext.toc(doc) if t[0] == 1]
     parts: list[dict] = []
     first = toc[0][2] - 1 if toc else 0
-    if doc[0].get_images():
+    if any(t == raw.FPDF_PAGEOBJ_IMAGE for _, t, _ in pdftext.page_objects(doc[0])):
         parts.append({"key": "cover", "kind": "cover", "title": "Cover", "pages": [0, 0]})
     if first > 1:
         parts.append({"key": "front", "kind": "front", "title": "Front Matter", "pages": [1, first - 1]})
@@ -1034,13 +1036,12 @@ def convert(pdf_path: str | Path, out_dir: str | Path, progress=lambda pct, msg:
     img_dir = out_dir / "img"
     img_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "parts").mkdir(exist_ok=True)
-    doc = pymupdf.open(pdf_path)
-    pdf = pdfium.PdfDocument(str(pdf_path))
+    doc = pdftext.Document(pdf_path)
 
     parts = plan_parts(doc)
     pages: dict[int, list[Blk]] = {}
     for pno in range(doc.page_count):
-        pages[pno] = read_page(doc, pdf, pno, img_dir)
+        pages[pno] = read_page(doc, pno, img_dir)
         if pno % 10 == 0:
             progress(pno / doc.page_count * 0.8, f"페이지 분석 중 {pno + 1}/{doc.page_count}")
 
