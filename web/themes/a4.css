@@ -1,0 +1,14 @@
+/* A4 print: A4 page, wide margins, equal inner and outer margins */
+@page { size: 210mm 297mm; margin: 28mm 27mm 26mm 27mm; }
+@page :left  { margin-left: 27mm; margin-right: 27mm; }
+@page :right { margin-left: 27mm; margin-right: 27mm; }
+body { font-size: 10.5pt; line-height: 1.7; }
+ul > li, ol > li { font-size: 9.8pt; }
+aside.sidebar, aside.note { font-size: 9.4pt; }
+pre { font-size: 8.4pt; }
+table { font-size: 9pt; }
+ol.refs > li { font-size: 8.4pt; }
+.runhead { top: 13mm; }
+.rh-left { left: 27mm; }
+.rh-right { right: 27mm; }
+.opener { height: 110mm; }

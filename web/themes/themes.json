@@ -1,0 +1,11 @@
+[
+  {"id": "classic", "name": "기본", "description": "세리프 본문과 산세리프 제목. 한국어 기술서 판형"},
+  {"id": "modern", "name": "모던", "description": "산세리프 본문과 남색 포인트"},
+  {"id": "minimal", "name": "미니멀", "description": "산세리프 본문, 장식을 덜어낸 넓은 여백"},
+  {"id": "academic", "name": "학술", "description": "세리프 제목과 들여쓴 문단. 고전적인 조판"},
+  {"id": "textbook", "name": "B5 교재", "description": "B5 판형, 넉넉한 본문과 띠 제목"},
+  {"id": "pocket", "name": "문고판", "description": "128×188mm 작은 판형. 들고 다니며 읽기 좋음"},
+  {"id": "large", "name": "큰 글씨", "description": "A5 판형에 큰 본문. 태블릿에서 읽기 좋음"},
+  {"id": "a4", "name": "A4 인쇄", "description": "A4 용지에 넓은 여백. 집에서 인쇄하기 좋음"},
+  {"id": "sepia", "name": "세피아", "description": "따뜻한 종이색. 화면에서 오래 읽기 좋음"}
+]

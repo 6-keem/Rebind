@@ -1,0 +1,16 @@
+/* Modern: sans-serif body, navy accents */
+:root { --accent: #1f4e79; --box: #eef3f8; }
+body { font-family: var(--sans); font-size: 9.4pt; line-height: 1.75; }
+h1, h2, h3, h4, h5 { color: var(--accent); }
+h2 { border-bottom: none; padding-bottom: 0; padding-left: 3mm; border-left: 2.4pt solid var(--accent); }
+h3 .num, h4 .num { color: var(--accent); }
+.opener .rule { background: var(--accent); }
+.opener .op-num { color: var(--accent); }
+.opener .op-title { color: #1d1d1d; }
+.runhead b { color: var(--accent); }
+ul > li::before { background: var(--accent); border-radius: 50%; }
+blockquote { border-left: 1pt solid var(--accent); padding-left: 4mm; }
+pre { background: #f3f6f9; border-left-color: var(--accent); }
+table { border-top-color: var(--accent); border-bottom-color: var(--accent); }
+th { background: #e8eef5; }
+sup.cite { color: var(--accent); }

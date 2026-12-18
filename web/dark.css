@@ -1,0 +1,39 @@
+/* Dark pages: light text on a near-black page, layered over any theme. Diagrams (img.lineart,
+   marked by render.py) are inverted so their white paper becomes the page colour; photos and the
+   cover keep their colours. invert(.89) maps white to #1c1c1c, the --paper below. */
+:root {
+  --paper: #1c1c1c; --ink: #d4d4d4; --mute: #9a9a9a; --rule: #6a6a6a; --box: #282828;
+  --accent: #8db4dc;
+}
+.pagedjs_page { background: var(--paper); }
+body { color: var(--ink); }
+
+h1, h2, h3, h4, h5, .opener .op-title, .plain-opener h1 { color: #e6e6e6; }
+h2 { border-bottom-color: #555; }
+h3 .num, h4 .num, p.subtitle, blockquote .attrib, p.attrib { color: #b0b0b0; }
+h3 { border-left-color: #888; }
+.opener .op-num { color: #8a8a8a; }
+.opener .rule { background: #8a8a8a; }
+.runhead { color: #9a9a9a; }
+.runhead .folio { color: #b0b0b0; }
+.runhead .bar { background: #666; }
+.runhead b { color: #c8c8c8; }
+
+ul > li::before { background: #b8b8b8; }
+li li::before { background: #888 !important; }
+sup.cite, ol.refs > li::before { color: #9a9a9a; }
+ol.refs > li, ol.refs a.ext, figure.table figcaption, figure.fig figcaption, .toc-row.l3, .toc-row .n { color: #c4c4c4; }
+.toc-ch .pg, .toc-row .pg { color: #b0b0b0; }
+.toc-ch { border-bottom-color: #555; }
+.kind-index h3.letter { border-bottom-color: #555; }
+.callout { color: #ddd; }
+
+aside.sidebar { background: var(--box); }
+aside.note::before { filter: invert(0.85); }
+pre { background: #262626; border-left-color: #555; }
+:root { --band: #2c2c2c; }  /* textbook.css heading band */
+table { border-top-color: #888; border-bottom-color: #888; }
+th { background: #2a2a2a; border-bottom-color: #777; }
+td { border-bottom-color: #3c3c3c; }
+
+img.lineart { filter: invert(0.89) hue-rotate(180deg); }

@@ -1,0 +1,11 @@
+/* B5 textbook: 182×257mm, roomy body text, headings on gray bands */
+@page { size: 182mm 257mm; margin: 24mm 20mm 22mm 22mm; }
+@page :left  { margin-left: 20mm; margin-right: 22mm; }
+@page :right { margin-left: 22mm; margin-right: 20mm; }
+body { font-size: 10pt; line-height: 1.75; }
+ul > li, ol > li { font-size: 9.4pt; }
+h2 { border-bottom: none; background: var(--band, #efefef); padding: 1.8mm 3mm; border-radius: 1mm; }
+h3 { padding-left: 2.4mm; border-left: 1.6pt solid #555; }
+aside.sidebar { border-radius: 1.5mm; }
+pre { border-radius: 1mm; }
+.opener { height: 96mm; }

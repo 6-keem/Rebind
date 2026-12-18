@@ -1,0 +1,20 @@
+/* Pocket: small 128×188mm page, compact body text */
+@page { size: 128mm 188mm; margin: 15mm 12mm 14mm 14mm; }
+@page :left  { margin-left: 12mm; margin-right: 14mm; }
+@page :right { margin-left: 14mm; margin-right: 12mm; }
+body { font-size: 9pt; line-height: 1.66; }
+ul > li, ol > li { font-size: 8.6pt; }
+aside.sidebar, aside.note { font-size: 8.2pt; }
+aside.note { grid-template-columns: 9mm 1fr; }
+aside.note::before { width: 9mm; height: 10mm; }
+pre { font-size: 7.2pt; padding: 2.2mm 2.6mm; }
+table { font-size: 7.6pt; }
+ol.refs > li { font-size: 7.2pt; }
+h2 { font-size: 12pt; margin-top: 7mm; }
+h3 { font-size: 10.4pt; }
+.runhead { top: 6mm; }
+.rh-left { left: 6mm; }
+.rh-right { right: 6mm; }
+.opener { height: 62mm; }
+.opener .op-num { font-size: 40pt; }
+.opener .op-title { font-size: 16pt; }
