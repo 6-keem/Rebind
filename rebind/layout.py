@@ -12,7 +12,7 @@ import os
 import sys
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import Error as PlaywrightError, TimeoutError as PlaywrightTimeout, sync_playwright
 from pypdf import PdfReader, PdfWriter
 from pypdf.annotations import Link
 from pypdf.generic import ArrayObject, Fit, NameObject
@@ -93,47 +93,54 @@ def build(book_dir: Path, base_url: str, progress=lambda pct, msg, vars=None: No
         page = browser.new_page(viewport={"width": 1400, "height": 1000})
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
-        for k, part in enumerate(order):
-            key, kind = part["key"], part["kind"]
-            progress(k / len(order), "페이지 조판 중: {title}", {"title": part["title"]})
-            style = "roman" if kind in ROMAN_KINDS else "arabic"
-            if kind == "cover":
-                start, style = 0, "none"
-            elif kind == "toc":
-                start = toc_after_preface
-            else:
-                start = nxt[style]
-            layout["parts"][key] = {"start": start, "style": style}
-            save()
-            errors.clear()
-            resp = page.goto(f"{base_url}/books/{book_dir.name}/render/{key}?start={start}&style={style}&build=1"
-                             + ("&translated=1" if translated else ""))
-            if not resp or not resp.ok:
-                raise MessageError("{key}: 렌더 페이지를 열 수 없습니다 (HTTP {status})", key=key, status=resp.status if resp else "?")
-            try:
-                page.wait_for_function("window.__layout !== undefined || window.__layoutError !== undefined", timeout=300_000)
-            except Exception:
-                raise MessageError("{key}: 조판이 끝나지 않았습니다 {errors}", key=key, errors="; ".join(errors[:3]))
-            data = page.evaluate("window.__layout")
-            if data is None:
-                raise MessageError("{key}: 조판 오류 — {error}", key=key, error=str(page.evaluate("window.__layoutError")))
-            page.pdf(path=str(pdf_dir / f"{key}.pdf"), prefer_css_page_size=True, print_background=True)
-            n = data["pages"]
-            # what the PDF view needs besides the PDF: link boxes and anchor positions (pdfview.js)
-            anchors = {a: [idx, round(data["anchorY"].get(a, 0), 1)] for a, idx in data["anchors"].items()}
-            (pdf_dir / f"{key}.json").write_text(json.dumps(
-                {"start": start, "style": style, "anchors": anchors, "links": data["viewLinks"]},
-                ensure_ascii=False), encoding="utf-8")
-            layout["parts"][key] |= {"pages": n, "label": fmt(start, style) if kind != "cover" else ""}
-            for aid, idx in data["anchors"].items():
-                layout["anchors"][aid] = {"part": key, "page": idx, "label": fmt(start + idx, style)}
-            links[key] = data["links"]
-            if kind != "cover":
-                end = start + n - 1
-                nxt[style] = end + 1 if (end + 1) % 2 == 1 else end + 2  # parts start on odd (right) pages
-                if kind in ("front", "preface"):
-                    toc_after_preface = nxt["roman"]
-            save()
+        try:
+            for k, part in enumerate(order):
+                key, kind = part["key"], part["kind"]
+                progress(k / len(order), "페이지 조판 중: {title}", {"title": part["title"]})
+                style = "roman" if kind in ROMAN_KINDS else "arabic"
+                if kind == "cover":
+                    start, style = 0, "none"
+                elif kind == "toc":
+                    start = toc_after_preface
+                else:
+                    start = nxt[style]
+                layout["parts"][key] = {"start": start, "style": style}
+                save()
+                errors.clear()
+                resp = page.goto(f"{base_url}/books/{book_dir.name}/render/{key}?start={start}&style={style}&build=1"
+                                 + ("&translated=1" if translated else ""))
+                if not resp or not resp.ok:
+                    raise MessageError("{key}: 렌더 페이지를 열 수 없습니다 (HTTP {status})", key=key, status=resp.status if resp else "?")
+                try:
+                    page.wait_for_function("window.__layout !== undefined || window.__layoutError !== undefined", timeout=300_000)
+                except PlaywrightTimeout:
+                    raise MessageError("{key}: 조판이 끝나지 않았습니다 {errors}", key=key, errors="; ".join(errors[:3]))
+                data = page.evaluate("window.__layout")
+                if data is None:
+                    raise MessageError("{key}: 조판 오류 — {error}", key=key, error=str(page.evaluate("window.__layoutError")))
+                page.pdf(path=str(pdf_dir / f"{key}.pdf"), prefer_css_page_size=True, print_background=True)
+                n = data["pages"]
+                # what the PDF view needs besides the PDF: link boxes and anchor positions (pdfview.js)
+                anchors = {a: [idx, round(data["anchorY"].get(a, 0), 1)] for a, idx in data["anchors"].items()}
+                (pdf_dir / f"{key}.json").write_text(json.dumps(
+                    {"start": start, "style": style, "anchors": anchors, "links": data["viewLinks"]},
+                    ensure_ascii=False), encoding="utf-8")
+                layout["parts"][key] |= {"pages": n, "label": fmt(start, style) if kind != "cover" else ""}
+                for aid, idx in data["anchors"].items():
+                    layout["anchors"][aid] = {"part": key, "page": idx, "label": fmt(start + idx, style)}
+                links[key] = data["links"]
+                if kind != "cover":
+                    end = start + n - 1
+                    nxt[style] = end + 1 if (end + 1) % 2 == 1 else end + 2  # parts start on odd (right) pages
+                    if kind in ("front", "preface"):
+                        toc_after_preface = nxt["roman"]
+                save()
+        except PlaywrightError as e:
+            crashed = type(e).__name__ == "TargetClosedError" or not browser.is_connected() or page.is_closed()
+            if not crashed:
+                raise MessageError("{key}: 조판 오류 — {error}", key=key, error=str(e).strip().splitlines()[0]) from e
+            raise MessageError("{key}: 조판 중 브라우저가 종료되었습니다 (책이 너무 크거나 메모리가 부족할 수 있습니다)",
+                               key=key) from e
         browser.close()
 
     progress(0.97, "PDF 합치는 중")

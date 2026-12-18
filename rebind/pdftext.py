@@ -265,6 +265,24 @@ def _bounds(o, form=None) -> tuple[float, float, float, float]:
     return x0, y0, x1, y1
 
 
+def scanned(page: pdfium.PdfPage, objs: list) -> bool:
+    """Whether the page is a scan: a raster image covering most of it, and any text on it drawn
+    invisibly over it (render modes 3 and 7: an OCR layer)."""
+    L, T, W, H = page_box(page)
+    cover, hidden = 0.0, False
+    for o, t, form in objs:
+        if t == raw.FPDF_PAGEOBJ_TEXT:
+            if _obj_mode(o) not in (3, 7):
+                return False
+            hidden = True
+        if t == raw.FPDF_PAGEOBJ_IMAGE:
+            x0, y0, x1, y1 = _bounds(o, form)
+            w, h = min(x1 - L, W) - max(x0 - L, 0), min(T - y0, H) - max(T - y1, 0)
+            if w > 0 and h > 0:
+                cover = max(cover, w * h / (W * H))
+    return hidden and cover >= 0.85
+
+
 def _compose(m, n):
     """m then n (PDF row-vector convention)."""
     a, b, c, d, e, f = m
