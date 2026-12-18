@@ -18,6 +18,7 @@ from pypdf.annotations import Link
 from pypdf.generic import ArrayObject, Fit, NameObject
 
 from . import translation
+from .errors import MessageError
 from .render import layout_file, load_json
 
 ROMAN_KINDS = ("front", "preface", "toc")
@@ -64,7 +65,6 @@ def launch_browser(pw):
         # no executable found: fall back to Playwright's own download (development setups)
         return pw.chromium.launch(executable_path=exe) if exe else pw.chromium.launch()
     except Exception as e:
-        from .errors import MessageError
         raise MessageError("PDF를 만들려면 Chrome이나 Edge 같은 Chromium 계열 브라우저가 필요합니다") from e
 
 
@@ -109,16 +109,13 @@ def build(book_dir: Path, base_url: str, progress=lambda pct, msg, vars=None: No
             resp = page.goto(f"{base_url}/books/{book_dir.name}/render/{key}?start={start}&style={style}&build=1"
                              + ("&translated=1" if translated else ""))
             if not resp or not resp.ok:
-                from .errors import MessageError
                 raise MessageError("{key}: 렌더 페이지를 열 수 없습니다 (HTTP {status})", key=key, status=resp.status if resp else "?")
             try:
                 page.wait_for_function("window.__layout !== undefined || window.__layoutError !== undefined", timeout=300_000)
             except Exception:
-                from .errors import MessageError
                 raise MessageError("{key}: 조판이 끝나지 않았습니다 {errors}", key=key, errors="; ".join(errors[:3]))
             data = page.evaluate("window.__layout")
             if data is None:
-                from .errors import MessageError
                 raise MessageError("{key}: 조판 오류 — {error}", key=key, error=str(page.evaluate("window.__layoutError")))
             page.pdf(path=str(pdf_dir / f"{key}.pdf"), prefer_css_page_size=True, print_background=True)
             n = data["pages"]

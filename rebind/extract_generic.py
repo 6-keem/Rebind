@@ -17,6 +17,7 @@ from pathlib import Path
 import pdfplumber
 
 from . import pdftext
+from .errors import MessageError
 from .extract import TERMINAL, Blk, Emitter, Line, Run, collect_headings, new_id, norm, plain, push, restyle, trim
 
 MONO = re.compile(r"mono|courier|consol|menlo|code|inconsolata|typewriter|cmtt|nimbusmon|sfmono|mn-|fixed", re.I)
@@ -119,7 +120,6 @@ def ensure_text(doc: pdftext.Document):
     n = min(doc.page_count, 12)
     chars = sum(len(doc.text(i).strip()) for i in range(n))
     if chars < 40 * n:
-        from .errors import MessageError
         raise MessageError("스캔 PDF는 지원하지 않습니다 (글자 정보가 없는 PDF)")
 
 
