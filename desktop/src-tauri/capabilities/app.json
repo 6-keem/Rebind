@@ -1,0 +1,10 @@
+{
+  "$schema": "../gen/schemas/remote-schema.json",
+  "identifier": "app",
+  "description": "The UI is served by the bundled server on a random local port, so it counts as a remote origin.",
+  "windows": ["main"],
+  "remote": {
+    "urls": ["http://127.0.0.1:*"]
+  },
+  "permissions": ["allow-reveal-download", "core:window:allow-start-dragging"]
+}
