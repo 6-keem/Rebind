@@ -1,0 +1,13 @@
+/* Minimal: sans-serif body, fewer rules and ornaments, wide margins */
+@page { margin: 28mm 24mm 26mm 26mm; }
+@page :left  { margin-left: 24mm; margin-right: 26mm; }
+@page :right { margin-left: 26mm; margin-right: 24mm; }
+body { font-family: var(--sans); font-size: 9.2pt; line-height: 1.85; text-align: left; hyphens: manual; }
+h2 { border-bottom: none; padding-bottom: 0; font-weight: 600; }
+h3, h4 { font-weight: 500; }
+.opener .rule { display: none; }
+.opener .op-num { font-weight: 300; color: #9a9a9a; }
+.opener .op-title { font-weight: 500; }
+table { border-top-width: 0.5pt; border-bottom-width: 0.5pt; }
+th { background: none; }
+pre { background: #f6f6f6; border-left: none; }

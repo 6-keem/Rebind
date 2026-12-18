@@ -1,0 +1,18 @@
+/* Large print: A5 page, large body text, narrow margins */
+@page { size: 148mm 210mm; margin: 17mm 13mm 16mm 15mm; }
+@page :left  { margin-left: 13mm; margin-right: 15mm; }
+@page :right { margin-left: 15mm; margin-right: 13mm; }
+body { font-size: 11pt; line-height: 1.68; }
+ul > li, ol > li { font-size: 10.2pt; }
+aside.sidebar, aside.note { font-size: 9.8pt; }
+aside.note { grid-template-columns: 10mm 1fr; }
+aside.note::before { width: 10mm; height: 11mm; }
+pre { font-size: 8.4pt; padding: 2.5mm 3mm; }
+table { font-size: 9pt; }
+ol.refs > li { font-size: 8.6pt; }
+.runhead { top: 7mm; }
+.rh-left { left: 7mm; }
+.rh-right { right: 7mm; }
+.opener { height: 70mm; }
+.opener .op-num { font-size: 46pt; }
+.opener .op-title { font-size: 19pt; margin-left: 8mm; }

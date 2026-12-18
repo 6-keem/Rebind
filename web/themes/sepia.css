@@ -1,0 +1,11 @@
+/* Sepia: warm paper tone and brown ink, easy on the eyes for long reading */
+:root { --ink: #3b2f24; --box: #efe5d2; --paper: #f8f1e3; }
+.pagedjs_page { background: var(--paper); }
+body { color: var(--ink); }
+h1, h2, h3, h4, h5, .opener .op-title, .plain-opener h1 { color: #4a3727; }
+.opener .op-num { color: #8a6a4a; }
+.opener .rule { background: #8a6a4a; }
+h2 { border-bottom-color: #c9b48f; }
+pre { background: #f1e7d3; border-left-color: #c9b48f; }
+th { background: #efe5d2; }
+td { border-bottom-color: #ddcdb0; }
