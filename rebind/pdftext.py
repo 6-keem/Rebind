@@ -4,6 +4,7 @@
 page.get_text("rawdict") from pdfium's characters. Characters are put back in
 content-stream order and grouped into lines and blocks with MuPDF's rules
 (source/fitz/stext-device.c), so the extractors see the same blocks as before.
+That per-character work is done by the rebind_native extension (native/src/lib.rs).
 """
 from __future__ import annotations
 
@@ -14,9 +15,7 @@ import unicodedata
 
 import pypdfium2 as pdfium
 import pypdfium2.raw as raw
-
-# MuPDF's grouping thresholds, in units of the font size
-PARAGRAPH_DIST, SPACE_DIST, SPACE_MAX_DIST, BASE_MAX_DIST, FAKE_BOLD_MAX_DIST = 1.5, 0.15, 0.8, 0.8, 0.1
+import rebind_native
 
 # span flags, as PyMuPDF reports them
 SUPERSCRIPT, ITALIC, SERIFED, MONOSPACED, BOLD = 1, 2, 4, 8, 16
@@ -28,19 +27,12 @@ def _addr(handle) -> int:
     return ctypes.cast(handle, _vp).value or 0
 
 
-def _bullet(c: str) -> bool:
-    """MuPDF's plausible_bullet(): a line starting with one of these is not a text-indent paragraph."""
-    return c in "*\u00b7\u2022\u2023\u2043\u204c\u204d\u2219\u25c9\u25cb\u25cf\u25d8\u25e6\u2619\u261a\u261b\u261c" \
-                "\u261d\u261e\u261f\u2765\u2767\u29be\u29bf\u2660\u2661\u2662\u2663\u2664\u2665\u2666\u2667\ufffd" \
-        or "0" <= c <= "9" or 0x1F446 <= ord(c) <= 0x1F449 or 0x1F597 <= ord(c) <= 0x1F5A3 or 0x1FBC1 <= ord(c) <= 0x1FBC3
-
-
 class Fonts:
     """Name, flags and ascender/descender of every font, as MuPDF reports them."""
 
     def __init__(self):
         self.cache: dict[int, tuple] = {}
-        self.styles: dict[tuple, tuple] = {}  # text object attributes -> what _chars needs
+        self.native = rebind_native.TextLayer(NATIVE, unicodedata.category)  # text object styles seen
         self.buf = ctypes.create_string_buffer(256)
         self.f = ctypes.c_float()
 
@@ -50,7 +42,7 @@ class Fonts:
             font = ctypes.cast(key, raw.FPDF_FONT)
             n = raw.FPDFFont_GetBaseFontName(font, self.buf, 256)
             name = self.buf.raw[:max(0, n - 1)].decode("latin-1") if n else ""
-            asc = desc = None  # Type3: MuPDF uses the FontBBox, which _chars reads off a character
+            asc = desc = None  # Type3: MuPDF uses the FontBBox, which the native layer reads off a character
             if not name:
                 name = f"Type3 ({len(self.cache)})"  # Type3 fonts have no name; MuPDF numbers them too
             else:
@@ -107,139 +99,15 @@ def _proto(fn, restype, *argtypes):
     return ctypes.CFUNCTYPE(restype, *argtypes)(ctypes.cast(fn, _vp).value)
 
 
-_P, _I, _F, _D = ctypes.c_void_p, ctypes.c_int, ctypes.POINTER(ctypes.c_float), ctypes.POINTER(ctypes.c_double)
-_text_object = _proto(raw.FPDFText_GetTextObject, _P, _P, _I)
-_unicode = _proto(raw.FPDFText_GetUnicode, ctypes.c_uint, _P, _I)
-_origin = _proto(raw.FPDFText_GetCharOrigin, _I, _P, _I, _D, _D)
-_loose = _proto(raw.FPDFText_GetLooseCharBox, _I, _P, _I, ctypes.POINTER(raw.FS_RECTF))
-_char_matrix = _proto(raw.FPDFText_GetMatrix, _I, _P, _I, ctypes.POINTER(raw.FS_MATRIX))
-_obj_font = _proto(raw.FPDFTextObj_GetFont, _P, _P)
-_obj_size = _proto(raw.FPDFTextObj_GetFontSize, _I, _P, _F)
+_P, _I = ctypes.c_void_p, ctypes.c_int
 _obj_mode = _proto(raw.FPDFTextObj_GetTextRenderMode, _I, _P)
-_U = ctypes.POINTER(ctypes.c_uint)
-_obj_fill = _proto(raw.FPDFPageObj_GetFillColor, _I, _P, _U, _U, _U, _U)
-_obj_stroke = _proto(raw.FPDFPageObj_GetStrokeColor, _I, _P, _U, _U, _U, _U)
 
-
-def _chars(page: pdfium.PdfPage, textpage, fonts: Fonts, objs: list, box) -> list[list]:
-    """The page's characters in content-stream order.
-
-    Each is [c, px, py, qx, qy, size, ndx, ndy, (ax, ay), (dx, dy), font, argb, mode, object index,
-    object, pdfium's box, piece]: p is the origin and q where the advance ends, in top-down page
-    coordinates; a and d the ascender and descender vectors of the font at this size.
-    """
-    L, T, W, H = box
-    tp = _addr(textpage.raw)
-    index = {o: k for k, (o, t) in enumerate(objs) if t == raw.FPDF_PAGEOBJ_TEXT}
-    per_obj: dict[int, tuple] = {}
-    styles = fonts.styles
-    m = raw.FS_MATRIX()
-    rf = raw.FS_RECTF()
-    x, y = ctypes.c_double(), ctypes.c_double()
-    fs = ctypes.c_float()
-    r, g, b, a = (ctypes.c_uint() for _ in range(4))
-    pm, prf, px_, py_, pfs = ctypes.byref(m), ctypes.byref(rf), ctypes.byref(x), ctypes.byref(y), ctypes.byref(fs)
-    prgba = [ctypes.byref(v) for v in (r, g, b, a)]
-
-    def obj_info(o, mat, i=None):
-        """Per text object: font, size, direction and the a/d vectors (none of which change inside it)."""
-        f = _obj_font(o)
-        _obj_size(o, pfs)
-        mode = _obj_mode(o)
-        (_obj_stroke if mode in (1, 5) else _obj_fill)(o, *prgba)  # 1, 5: stroked text
-        argb = 0 if mode in (3, 7) else (a.value << 24) | (r.value << 16) | (g.value << 8) | b.value  # 3, 7: invisible
-        key = (f, fs.value, mat, mode, argb)
-        info = styles.get(key)
-        if info is None:
-            font = fonts(f)
-            s = fs.value
-            ma, mb, mc, md = mat
-            if font[2] is None:
-                # a Type3 font: pdfium's loose box spans the FontBBox vertically (unrotated text only)
-                asc, desc = 0.8, -0.2
-                if i is not None and mb == 0 and md and s:
-                    _origin(tp, i, px_, py_)
-                    asc, desc = (rf.top - y.value) / (s * md), (rf.bottom - y.value) / (s * md)
-                font = fonts.cache[f] = font[:2] + (asc, desc)
-            size = ctypes.c_float(s * math.sqrt(abs(ma * md - mb * mc))).value  # MuPDF works in floats
-            dl = math.hypot(ma, mb) or 1.0
-            ndx, ndy = ma / dl, -mb / dl
-            _, _, asc, desc = font
-            if asc - desc < 1:  # PyMuPDF stretches too-small boxes to the font size (JM_char_quad)
-                asc, desc = asc / (asc - desc), desc / (asc - desc)
-            av = (mc * asc * s, -md * asc * s)
-            dv = (mc * desc * s, -md * desc * s)
-            info = styles[key] = (font, size, ndx, ndy, av, dv, argb, mode, abs(mc / md) if md else 0.0)
-        return info
-
-    out = []
-    prev = None
-    for i in range(raw.FPDFText_CountChars(textpage.raw)):
-        _loose(tp, i, prf)
-        if rf.left == rf.right and rf.top == rf.bottom:
-            continue  # generated by pdfium (a space or line break it inferred)
-        u = _unicode(tp, i)
-        if u == 2:
-            u = 0x2D  # pdfium marks a hyphen at the end of a line with 0x02
-        elif not u or u == 0xFFFE:
-            continue
-        k = _text_object(tp, i)
-        info = per_obj.get(k)
-        if info is None:
-            _char_matrix(tp, i, pm)
-            info = per_obj[k] = obj_info(k, (m.a, m.b, m.c, m.d), i)
-        font, size, ndx, ndy, av, dv, argb, mode, skew = info
-        _origin(tp, i, px_, py_)
-        px, py = x.value - L, T - y.value
-        loose = (rf.left, rf.top, rf.right, rf.bottom)
-        if ndy == 0:
-            adv = loose[2] - loose[0] - skew * (loose[1] - loose[3])
-        else:
-            adv = abs((loose[2] - loose[0]) * ndx) + abs((loose[1] - loose[3]) * ndy)
-        # one glyph that maps to several characters (a ligature): pdfium repeats the glyph's position,
-        # MuPDF adds the extra characters with no width
-        piece = prev is not None and prev[15] == loose and prev[1] == px and prev[2] == py
-        prev = [chr(u), px, py, px + adv * ndx, py + adv * ndy, size, ndx, ndy, av, dv, font, argb, mode,
-                index.get(k, -1), k, loose, piece]
-        out.append(prev)
-    # pdfium leaves out text objects whose glyphs have no extent (a lone space or no-break space):
-    # put a space at their origin, MuPDF keeps them
-    bl, bb, br, bt = (ctypes.c_float() for _ in range(4))
-    for k, (o, t) in enumerate(objs):
-        if t != raw.FPDF_PAGEOBJ_TEXT or o in per_obj:
-            continue
-        raw.FPDFPageObj_GetBounds(_obj(o), bl, bb, br, bt)
-        if br.value - bl.value > 0.01:
-            continue  # dropped for another reason (drawn twice for a bold effect)
-        raw.FPDFPageObj_GetMatrix(_obj(o), m)
-        font, size, ndx, ndy, av, dv, argb, mode, skew = obj_info(o, (m.a, m.b, m.c, m.d))
-        out.append([" ", m.e - L, T - m.f, None, None, size, ndx, ndy, av, dv, font, argb, mode, k, None, None, False])
-    out.sort(key=lambda ch: ch[13])  # stable: keeps pdfium's order inside each object
-    _fix_spaces(out)
-    return out
-
-
-def _fix_spaces(chars: list[list]):
-    """Give the spaces put in for dropped objects an advance."""
-    i = 0
-    while i < len(chars):
-        ch = chars[i]
-        nxt = chars[i + 1] if i + 1 < len(chars) else None
-        same_line = nxt is not None and abs(nxt[2] - ch[2]) < ch[5] * 0.1 and ch[7] == 0 and nxt[7] == 0
-        if ch[3] is None:
-            # the next character on the line shows the advance; a character drawn at (or before) the
-            # same spot means the dropped one had none. At a line end there is nothing to measure:
-            # after a dash or slash it is a break opportunity (U+200B), elsewhere a space.
-            if same_line:
-                gap = nxt[1] - ch[1]
-            else:
-                gap = 0 if i and chars[i - 1][0] in "—–/" else ch[5] * 0.25
-            adv = min(gap, ch[5]) if gap > 0 else 0
-            ch[3], ch[4] = ch[1] + adv * ch[6], ch[2]
-            if adv < ch[5] * 0.05:
-                del chars[i]  # a zero-width character (U+200B, U+2060)
-                continue
-        i += 1
+# the pdfium functions the native layer calls (the same library pypdfium2 loaded)
+NATIVE = rebind_native.Api({name: ctypes.cast(getattr(raw, name), _vp).value for name in (
+    "FPDFText_CountChars", "FPDFText_GetUnicode", "FPDFText_GetTextObject", "FPDFText_GetCharOrigin",
+    "FPDFText_GetLooseCharBox", "FPDFText_GetMatrix", "FPDFText_GetCharBox", "FPDFTextObj_GetFont",
+    "FPDFTextObj_GetFontSize", "FPDFTextObj_GetTextRenderMode", "FPDFPageObj_GetFillColor",
+    "FPDFPageObj_GetStrokeColor", "FPDFPageObj_GetBounds", "FPDFPageObj_GetMatrix")})
 
 
 def _obj(h: int):
@@ -323,7 +191,6 @@ def text_blocks(page: pdfium.PdfPage, fonts: Fonts, objs: list | None = None, te
     L, T, W, H = box
     objs = page_objects(page) if objs is None else objs
     textpage = textpage or page.get_textpage()
-    chars = _chars(page, textpage, fonts, [(o, t) for o, t, _ in objs], box)
     pics = []
     for k, (o, t, form) in enumerate(objs):
         if t == raw.FPDF_PAGEOBJ_IMAGE:
@@ -331,121 +198,24 @@ def text_blocks(page: pdfium.PdfPage, fonts: Fonts, objs: list | None = None, te
             r = (max(x0 - L, 0), max(T - y1, 0), min(x1 - L, W), min(T - y0, H))
             if r[2] > r[0] and r[3] > r[1]:
                 pics.append((k, r, o))
-
-    blocks: list[dict] = []
-    cur_block = cur_line = None  # cur_block: list of lines; a line: [ndx, ndy, chars]
-    pen = lag = (0.0, 0.0)
-    start = (0.0, 0.0)
-    lastchar = " "
-    maybe_bullet = False
-    nimg = 0
-
-    for ch in chars:
-        c, px, py, qx, qy, size, ndx, ndy = ch[:8]
-        while nimg < len(pics) and pics[nimg][0] < ch[13]:
-            blocks.append({"type": 1, "bbox": pics[nimg][1], "obj": pics[nimg][2]})
-            cur_block = cur_line = None
-            nimg += 1
-        # MuPDF's glyph clipping: drop characters entirely outside the page
-        if max(px, qx) < 0 or min(px, qx) > W or py - size > H or py + size < 0:
-            continue
-        if cur_line is not None and (ch[16] or unicodedata.category(c) == "Mn"):
-            cur_line[2].append([c, pen[0], pen[1], pen[0], pen[1], False] + ch[5:])
-            lastchar = c
-            continue
-        new_para = new_line = True
-        add_space = False
-        if cur_line is not None and cur_line[0] * ndx + cur_line[1] * ndy >= 0.999 and size > 0:
-            if math.hypot(px - lag[0], py - lag[1]) / size < FAKE_BOLD_MAX_DIST and c == lastchar:
-                continue  # the same glyph drawn again on top (fake bold)
-            ddx, ddy = px - pen[0], py - pen[1]
-            spacing = (ndx * ddx + ndy * ddy) / size
-            base = (-ndy * ddx + ndx * ddy) / size
-            new_para = False
-            if abs(base) < BASE_MAX_DIST:
-                if abs(spacing) < SPACE_DIST or -SPACE_MAX_DIST < spacing < 0:
-                    new_line = False
-                elif 0 < spacing < SPACE_MAX_DIST:
-                    add_space = lastchar != " " and (ord(lastchar) < 0x700 or 0x2000 <= ord(lastchar) <= 0x20CF)
-                    new_line = False
-            elif abs(base) <= PARAGRAPH_DIST:
-                if px - start[0] > 0.5 and not maybe_bullet:
-                    new_para = True
-            else:
-                new_para = True
-        if new_para or cur_block is None:
-            cur_block = []
-            blocks.append({"type": 0, "lines": cur_block})
-            cur_line = None
-        if new_line or cur_line is None:
-            cur_line = [ndx, ndy, []]
-            cur_block.append(cur_line)
-            start = (px, py)
-            maybe_bullet = _bullet(c)
-        if add_space and c != " ":
-            cur_line[2].append([" ", pen[0], pen[1], px, py, True] + ch[5:])
-        cur_line[2].append([c, px, py, qx, qy, False] + ch[5:])
-        lastchar = c
-        lag, pen = (px, py), (qx, qy)
-    for k, r, o in pics[nimg:]:
-        blocks.append({"type": 1, "bbox": r, "obj": o})
-
-    out = []
-    for blk in blocks:
+    out = fonts.native.blocks(fonts, _addr(textpage.raw), [(o, t) for o, t, _ in objs], box, pics)
+    for blk in out:
         if blk["type"] == 1:
             o = blk.pop("obj")
             if images:
                 blk["image"], blk["ext"] = image_data(o)
-            out.append(blk)
-            continue
-        lines = []
-        for ndx, ndy, lchars in blk["lines"]:
-            spans = _spans(lchars, ndx, ndy, W, H)
-            if spans:
-                lines.append({"bbox": _union(s["bbox"] for s in spans), "wmode": 0, "dir": (ndx, ndy), "spans": spans})
-        if lines:
-            out.append({"type": 0, "bbox": _union(l["bbox"] for l in lines), "lines": lines})
     return out
 
 
-def _union(rects) -> tuple:
-    x0 = y0 = math.inf
-    x1 = y1 = -math.inf
-    for r in rects:
-        x0, y0, x1, y1 = min(x0, r[0]), min(y0, r[1]), max(x1, r[2]), max(y1, r[3])
-    return x0, y0, x1, y1
+def italic_index(textpage: pdfium.PdfTextPage, height: float):
+    """A test for synthetic italics at a point (cx, cy): they are drawn with a skewed text matrix,
+    which pdfium exposes per char."""
+    return rebind_native.ItalicIndex(NATIVE, _addr(textpage.raw), height)
 
 
-def _spans(chars: list, ndx: float, ndy: float, W: float, H: float) -> list[dict]:
-    """Split a line into spans of one style (PyMuPDF's JM_make_spanlist)."""
-    spans: list[dict] = []
-    style = None
-    first_y = chars[0][2]
-    horizontal = ndx == 1 and ndy == 0
-    for c, px, py, qx, qy, synth, size, _, _, av, dv, font, argb, mode, *_ in chars:
-        # the char's quad: origin and advance end, raised by the ascender and lowered by the descender
-        if av[0] == 0 and py == qy and px <= qx:
-            bbox = (px, py + av[1], qx, py + dv[1])
-        else:
-            xs = (px + dv[0], px + av[0], qx + dv[0], qx + av[0])
-            ys = (py + dv[1], py + av[1], qy + dv[1], qy + av[1])
-            bbox = (min(xs), min(ys), max(xs), max(ys))
-        if bbox[2] < 0 or bbox[0] > W or bbox[3] < 0 or bbox[1] > H:
-            continue
-        flags = font[1] | (SUPERSCRIPT if horizontal and py < first_y - size * 0.1 else 0)
-        st = (size, flags, font[0], argb, mode)
-        if st != style:
-            style = st
-            span = {"size": size, "flags": flags, "font": font[0], "color": argb & 0xFFFFFF,
-                    "ascender": font[2], "descender": font[3], "origin": (px, py), "bbox": bbox, "chars": []}
-            spans.append(span)
-        else:
-            b = span["bbox"]
-            span["bbox"] = (min(b[0], bbox[0]), min(b[1], bbox[1]), max(b[2], bbox[2]), max(b[3], bbox[3]))
-        span["chars"].append({"c": c, "origin": (px, py), "bbox": bbox, "synthetic": synth})
-    for s in spans:
-        s["text"] = "".join(ch["c"] for ch in s["chars"])
-    return spans
+def link_index(links: list[tuple]):
+    """A function of (x, y) giving the target of the first (Rect, target) link whose rect, grown by 1, holds it."""
+    return rebind_native.LinkIndex([(r.x0, r.y0, r.x1, r.y1, target) for r, target in links])
 
 
 # ---------------------------------------------------------------- geometry, links, outline, vectors, images

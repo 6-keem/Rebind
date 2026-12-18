@@ -7,7 +7,6 @@ breaks, resolves internal links, and writes one HTML fragment per part.
 """
 from __future__ import annotations
 
-import ctypes
 import html
 import json
 import re
@@ -17,7 +16,6 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import pypdfium2 as pdfium
 import pypdfium2.raw as raw
 
 from . import pdftext
@@ -158,28 +156,6 @@ def norm(s: str) -> str:
 
 # ------------------------------------------------------------ page reading
 
-class ItalicIndex:
-    """Synthetic italics are drawn with a skewed text matrix; pdfium exposes it per char."""
-
-    def __init__(self, tp: pdfium.PdfTextPage, height: float):
-        m = raw.FS_MATRIX()
-        l, r, b, t = (ctypes.c_double() for _ in range(4))
-        self.grid: dict[int, list[tuple[float, float, float]]] = defaultdict(list)
-        for i in range(raw.FPDFText_CountChars(tp)):
-            raw.FPDFText_GetMatrix(tp, i, m)
-            if abs(m.c) > 0.05:
-                raw.FPDFText_GetCharBox(tp, i, ctypes.byref(l), ctypes.byref(r), ctypes.byref(b), ctypes.byref(t))
-                cy = height - (b.value + t.value) / 2
-                self.grid[int(cy // 8)].append(((l.value + r.value) / 2, cy, max(1.5, (r.value - l.value) / 2)))
-
-    def __call__(self, cx: float, cy: float) -> bool:
-        for k in (int(cy // 8) - 1, int(cy // 8), int(cy // 8) + 1):
-            for x, y, hw in self.grid.get(k, ()):
-                if abs(y - cy) < 6 and abs(x - cx) <= hw + 0.6:
-                    return True
-        return False
-
-
 def is_gray(c, lo, hi):
     return c and abs(c[0] - c[1]) < 0.02 and abs(c[1] - c[2]) < 0.02 and lo <= c[0] <= hi
 
@@ -188,7 +164,7 @@ def read_page(doc: pdftext.Document, pno: int, img_dir: Path) -> list[Blk]:
     page = doc[pno]
     W, H = page.get_width(), page.get_height()
     textpage = page.get_textpage()
-    italic = ItalicIndex(textpage, H)
+    italic = pdftext.italic_index(textpage, H)
 
     links = []
     for ln in pdftext.links(doc, page):
@@ -196,12 +172,7 @@ def read_page(doc: pdftext.Document, pno: int, img_dir: Path) -> list[Blk]:
             links.append((ln["from"], ("uri", ln["uri"])))
         elif ln["kind"] == "goto":
             links.append((ln["from"], ("goto", ln["page"], ln["y"])))
-
-    def link_at(x, y):
-        for r, target in links:
-            if r.x0 - 1 <= x <= r.x1 + 1 and r.y0 - 1 <= y <= r.y1 + 1:
-                return target
-        return None
+    link_at = pdftext.link_index(links)
 
     sidebars, boxes, rules, bullets = [], [], [], []
     objs = doc.objects(pno)

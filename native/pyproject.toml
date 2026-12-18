@@ -1,0 +1,16 @@
+[project]
+name = "rebind-native"
+version = "0.1.0"
+description = "Rebind's PDF character layer, in Rust"
+requires-python = ">=3.13"
+
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[tool.maturin]
+module-name = "rebind_native"
+
+[tool.uv]
+# rebuild when the Rust source changes
+cache-keys = [{ file = "pyproject.toml" }, { file = "Cargo.toml" }, { file = "src/**/*.rs" }]
