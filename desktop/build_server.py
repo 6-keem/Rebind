@@ -25,7 +25,7 @@ def main():
     run(sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--onedir",
         "--name", "server", "--distpath", BUILD, "--workpath", BUILD / "pyinstaller",
         "--specpath", BUILD, "--add-data", f"{ROOT / 'web'}{os.pathsep}web",
-        "--collect-all", "playwright", "--collect-all", "pypdfium2", "--collect-all", "pypdfium2_raw",
+        "--collect-all", "pypdfium2", "--collect-all", "pypdfium2_raw",
         "--collect-all", "mammoth",
         HERE / "server_entry.py", cwd=ROOT)
 

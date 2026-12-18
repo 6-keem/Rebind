@@ -9,15 +9,15 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import sys
 from pathlib import Path
 
-from playwright.sync_api import Error as PlaywrightError, TimeoutError as PlaywrightTimeout, sync_playwright
 from pypdf import PdfReader, PdfWriter
 from pypdf.annotations import Link
 from pypdf.generic import ArrayObject, Fit, NameObject
 
-from . import translation
+from . import cdp, translation
 from .errors import MessageError
 from .render import layout_file, load_json
 
@@ -41,6 +41,12 @@ def fmt(n: int, style: str) -> str:
     return roman(n) if style == "roman" else str(n)
 
 
+# resolves once render.js has set window.__layout or window.__layoutError
+LAYOUT_DONE = """new Promise(done => (function poll() {
+  window.__layout !== undefined || window.__layoutError !== undefined ? done(true) : setTimeout(poll, 10);
+})())"""
+
+
 def installed_chromium() -> str | None:
     """A Chromium-based browser already on this machine (Chrome, Edge, Brave, ...), so none has to be bundled."""
     if os.environ.get("REBIND_BROWSER"):
@@ -55,15 +61,17 @@ def installed_chromium() -> str | None:
         roots = [os.environ.get(v) for v in ("ProgramFiles", "ProgramFiles(x86)", "LocalAppData")]
         candidates = [Path(r) / rel for rel in rels for r in roots if r]
     else:
-        candidates = []
+        names = ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge", "brave-browser"]
+        candidates = [Path(p) for p in map(shutil.which, names) if p]
     return next((str(p) for p in candidates if p.exists()), None)
 
 
-def launch_browser(pw):
+def launch_browser() -> cdp.Browser:
     exe = installed_chromium()
     try:
-        # no executable found: fall back to Playwright's own download (development setups)
-        return pw.chromium.launch(executable_path=exe) if exe else pw.chromium.launch()
+        if not exe:
+            raise FileNotFoundError("no Chromium-based browser found")
+        return cdp.Browser(exe)
     except Exception as e:
         raise MessageError("PDF를 만들려면 Chrome이나 Edge 같은 Chromium 계열 브라우저가 필요합니다") from e
 
@@ -88,11 +96,8 @@ def build(book_dir: Path, base_url: str, progress=lambda pct, msg, vars=None: No
     toc_after_preface = 1
     links: dict[str, list] = {}
 
-    with sync_playwright() as pw:
-        browser = launch_browser(pw)
-        page = browser.new_page(viewport={"width": 1400, "height": 1000})
-        errors: list[str] = []
-        page.on("pageerror", lambda e: errors.append(str(e)))
+    with launch_browser() as page:
+        errors = page.errors
         try:
             for k, part in enumerate(order):
                 key, kind = part["key"], part["kind"]
@@ -107,18 +112,18 @@ def build(book_dir: Path, base_url: str, progress=lambda pct, msg, vars=None: No
                 layout["parts"][key] = {"start": start, "style": style}
                 save()
                 errors.clear()
-                resp = page.goto(f"{base_url}/books/{book_dir.name}/render/{key}?start={start}&style={style}&build=1"
-                                 + ("&translated=1" if translated else ""))
-                if not resp or not resp.ok:
-                    raise MessageError("{key}: 렌더 페이지를 열 수 없습니다 (HTTP {status})", key=key, status=resp.status if resp else "?")
+                status = page.goto(f"{base_url}/books/{book_dir.name}/render/{key}?start={start}&style={style}&build=1"
+                                   + ("&translated=1" if translated else ""))
+                if not 200 <= status < 300:
+                    raise MessageError("{key}: 렌더 페이지를 열 수 없습니다 (HTTP {status})", key=key, status=status or "?")
                 try:
-                    page.wait_for_function("window.__layout !== undefined || window.__layoutError !== undefined", timeout=300_000)
-                except PlaywrightTimeout:
+                    page.evaluate(LAYOUT_DONE, timeout=300)
+                except cdp.Timeout:
                     raise MessageError("{key}: 조판이 끝나지 않았습니다 {errors}", key=key, errors="; ".join(errors[:3]))
                 data = page.evaluate("window.__layout")
                 if data is None:
                     raise MessageError("{key}: 조판 오류 — {error}", key=key, error=str(page.evaluate("window.__layoutError")))
-                page.pdf(path=str(pdf_dir / f"{key}.pdf"), prefer_css_page_size=True, print_background=True)
+                page.pdf(pdf_dir / f"{key}.pdf")
                 n = data["pages"]
                 # what the PDF view needs besides the PDF: link boxes and anchor positions (pdfview.js)
                 anchors = {a: [idx, round(data["anchorY"].get(a, 0), 1)] for a, idx in data["anchors"].items()}
@@ -135,13 +140,11 @@ def build(book_dir: Path, base_url: str, progress=lambda pct, msg, vars=None: No
                     if kind in ("front", "preface"):
                         toc_after_preface = nxt["roman"]
                 save()
-        except PlaywrightError as e:
-            crashed = type(e).__name__ == "TargetClosedError" or not browser.is_connected() or page.is_closed()
-            if not crashed:
-                raise MessageError("{key}: 조판 오류 — {error}", key=key, error=str(e).strip().splitlines()[0]) from e
+        except cdp.Closed as e:
             raise MessageError("{key}: 조판 중 브라우저가 종료되었습니다 (책이 너무 크거나 메모리가 부족할 수 있습니다)",
                                key=key) from e
-        browser.close()
+        except cdp.Error as e:
+            raise MessageError("{key}: 조판 오류 — {error}", key=key, error=str(e).strip().splitlines()[0]) from e
 
     progress(0.97, "PDF 합치는 중")
     out = assemble(book, layout, pdf_dir, links, book_dir / ("book.tr.pdf" if translated else "book.pdf"))
