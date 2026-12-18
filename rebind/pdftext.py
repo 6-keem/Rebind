@@ -376,7 +376,6 @@ def drawings(page: pdfium.PdfPage, objs: list | None = None) -> list[dict]:
     L, T, _, _ = page_box(page)
     objs = page_objects(page) if objs is None else objs
     fm, st = ctypes.c_int(), ctypes.c_int()
-    x, y = ctypes.c_float(), ctypes.c_float()
     r, g, b, a = (ctypes.c_uint() for _ in range(4))
     out = []
     for o, t, form in objs:
@@ -386,17 +385,7 @@ def drawings(page: pdfium.PdfPage, objs: list | None = None) -> list[dict]:
         raw.FPDFPath_GetDrawMode(po, fm, st)
         if not fm.value and not st.value:
             continue
-        m = _matrix_of(o)
-        if form:
-            m = _compose(m, form)
-        ma, mb, mc, md, me, mf = m
-        segs = []
-        for i in range(raw.FPDFPath_CountSegments(po)):
-            s = raw.FPDFPath_GetPathSegment(po, i)
-            raw.FPDFPathSegment_GetPoint(s, x, y)
-            px, py = x.value, y.value
-            segs.append((raw.FPDFPathSegment_GetType(s), ma * px + mc * py + me - L, T - (mb * px + md * py + mf),
-                         raw.FPDFPathSegment_GetClose(s)))
+        segs = _segments(o, form, L, T)
         fill = stroke = None
         if fm.value:
             raw.FPDFPageObj_GetFillColor(po, r, g, b, a)
@@ -416,6 +405,92 @@ def drawings(page: pdfium.PdfPage, objs: list | None = None) -> list[dict]:
             if items:
                 out.append({"items": items, "rect": rect, "fill": f, "color": s})
     return out
+
+
+def _segments(o: int, form, L: float, T: float) -> list[tuple]:
+    """A path object's segments in page space from the top left: (type, x, y, closes)."""
+    po = _obj(o)
+    m = _matrix_of(o)
+    if form:
+        m = _compose(m, form)
+    ma, mb, mc, md, me, mf = m
+    x, y = ctypes.c_float(), ctypes.c_float()
+    segs = []
+    for i in range(raw.FPDFPath_CountSegments(po)):
+        s = raw.FPDFPath_GetPathSegment(po, i)
+        raw.FPDFPathSegment_GetPoint(s, x, y)
+        px, py = x.value, y.value
+        segs.append((raw.FPDFPathSegment_GetType(s), ma * px + mc * py + me - L,
+                     T - (mb * px + md * py + mf), raw.FPDFPathSegment_GetClose(s)))
+    return segs
+
+
+def path_edges(page: pdfium.PdfPage, objs: list | None = None) -> list[dict]:
+    """The page's painted paths as pdfplumber's page.edges, for its table finder: pdfminer's
+    lines, rectangles and curves (pdfminer.converter.PDFLayoutAnalyzer.paint_path) cut into edges
+    (pdfplumber.utils.obj_to_edges), coordinates from the top left of the page."""
+    L, T, _, _ = page_box(page)
+    objs = page_objects(page) if objs is None else objs
+    fm, st = ctypes.c_int(), ctypes.c_int()
+    edges = []
+
+    def edge(kind, x0, top, x1, bottom, orientation):
+        edges.append({"object_type": kind, "x0": x0, "x1": x1, "top": top, "bottom": bottom, "doctop": top,
+                      "width": x1 - x0, "height": bottom - top, "orientation": orientation})
+
+    def paint(shape: str, pts: list):
+        if len(shape) > 3 and shape[-2:] == "lh" and pts[-2] == pts[0]:
+            shape, pts = shape[:-2] + "h", pts[:-1]
+        if shape in ("mlh", "ml"):
+            (ax, ay), (bx, by) = pts[0], pts[1]
+            top, bottom = min(ay, by), max(ay, by)
+            edge("line", min(ax, bx), top, max(ax, bx), bottom, "h" if top == bottom else "v")
+            return
+        if shape in ("mlllh", "mllll"):
+            (x0, y0), (x1, y1), (x2, y2), (x3, y3), _ = pts
+            if pts[0] == pts[4] and ((x0 == x1 and y1 == y2 and x2 == x3 and y3 == y0)
+                                     or (y0 == y1 and x1 == x2 and y2 == y3 and x3 == x0)):
+                l, r, t, b = min(x0, x2), max(x0, x2), min(y0, y2), max(y0, y2)
+                edge("rect_edge", l, t, r, t, "h")
+                edge("rect_edge", l, b, r, b, "h")
+                edge("rect_edge", l, t, l, b, "v")
+                edge("rect_edge", r, t, r, b, "v")
+                return
+        for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+            edge("curve_edge", min(ax, bx), min(ay, by), max(ax, bx), max(ay, by),
+                 "v" if ax == bx else "h" if ay == by else None)
+
+    for o, t, form in objs:
+        if t != raw.FPDF_PAGEOBJ_PATH:
+            continue
+        raw.FPDFPath_GetDrawMode(_obj(o), fm, st)
+        if not fm.value and not st.value:
+            continue
+        # pdfminer paints each subpath on its own; a Bezier ends at its third point, "h" at the start
+        shape, pts, start, skip = "", [], None, 0
+        for kind, px, py, closes in _segments(o, form, L, T):
+            if skip:
+                skip -= 1
+                if skip:
+                    continue
+            elif kind == raw.FPDF_SEGMENT_MOVETO:
+                if shape:
+                    paint(shape, pts)
+                shape, pts, start = "m", [(px, py)], (px, py)
+                continue
+            elif kind == raw.FPDF_SEGMENT_BEZIERTO:
+                skip = 2
+                continue
+            if not shape:
+                continue
+            shape += "c" if kind == raw.FPDF_SEGMENT_BEZIERTO else "l"
+            pts.append((px, py))
+            if closes:
+                shape += "h"
+                pts.append(start)
+        if shape:
+            paint(shape, pts)
+    return edges
 
 
 def _path_items(segs: list, quads: bool) -> tuple[list, Rect]:

@@ -10,20 +10,17 @@ Scanned books with an OCR text layer are read through ocr.py.
 from __future__ import annotations
 
 import json
-import logging
 import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import pdfplumber
+from pdfplumber.table import TableFinder, TableSettings
 
 from . import ocr, pdftext
 from .errors import MessageError
 from . import extract
 from .extract import TERMINAL, Blk, Emitter, Line, Run, collect_headings, new_id, plain, push, restyle, trim
-
-logging.getLogger("pdfminer").setLevel(logging.ERROR)  # pdfplumber's parser warns about every odd font
 
 MONO = re.compile(r"mono|courier|consol|menlo|code|inconsolata|typewriter|cmtt|nimbusmon|sfmono|mn-|fixed", re.I)
 BOLD = re.compile(r"bold|black|heavy|semibold|demi", re.I)
@@ -221,7 +218,7 @@ def rule_grids(drawings: list[dict]) -> dict:
 
 def has_edges(drawings: list[dict]) -> bool:
     """Whether the lines could make a 2x2 grid: pdfplumber needs vertical edges (3pt or longer) at three
-    x positions and horizontal ones at three y positions (it reads pages slowly, so others are skipped)."""
+    x positions and horizontal ones at three y positions (others are skipped)."""
     xs, ys = set(), set()
     for d in drawings:
         for it in d["items"]:
@@ -239,6 +236,35 @@ def has_edges(drawings: list[dict]) -> bool:
                 elif abs(y1 - y0) >= 3:
                     xs.update((x0, x1))
     return len(xs) >= 3 and len(ys) >= 3
+
+
+class _TablePage:
+    """What pdfplumber's table finder reads of a page, from what pdfium has already read: reading
+    the page again with pdfminer took most of the extraction time on pages with tables."""
+
+    def __init__(self, doc: pdftext.Document, pno: int):
+        page = doc[pno]
+        self.bbox = (0, 0, page.get_width(), page.get_height())
+        self.edges = pdftext.path_edges(page, doc.objects(pno))
+        self.chars = []
+        for b in doc.blocks(pno, keep=True):
+            for ln in b.get("lines", ()):
+                for sp in ln["spans"]:
+                    # pdfminer's character box: from the font's descent below the baseline, one size high
+                    bottom = sp["origin"][1] - sp["descender"] * sp["size"]
+                    for ch in sp["chars"]:
+                        if not ch["synthetic"]:
+                            self.chars.append({"text": ch["c"], "x0": ch["bbox"][0], "x1": ch["bbox"][2],
+                                               "top": bottom - sp["size"], "bottom": bottom, "doctop": bottom - sp["size"],
+                                               "height": sp["size"], "size": sp["size"],
+                                               "upright": tuple(ln["dir"]) == (1, 0)})
+
+
+def find_tables(doc: pdftext.Document, pno: int, grids: dict) -> list[tuple[tuple, list]]:
+    """pdfplumber's tables of 2 rows and 2 columns or more: (bbox, cell texts)."""
+    page = _TablePage(doc, pno)
+    found = TableFinder(page, TableSettings.resolve(grids)).tables
+    return [(t.bbox, t.extract()) for t in found if len(t.rows) >= 2 and len(t.columns) >= 2]
 
 
 def clusters(rects: list[pdftext.Rect], pad: float = 6) -> list[tuple[pdftext.Rect, int, bool]]:
@@ -259,7 +285,7 @@ def clusters(rects: list[pdftext.Rect], pad: float = 6) -> list[tuple[pdftext.Re
     return [tuple(g) for g in groups]
 
 
-def read_page(doc: pdftext.Document, pno: int, st: Survey, img_dir: Path, tables_pdf) -> list[Blk]:
+def read_page(doc: pdftext.Document, pno: int, st: Survey, img_dir: Path) -> list[Blk]:
     page = doc[pno]
     W, H = page.get_width(), page.get_height()
     page_rect = pdftext.Rect(0, 0, W, H)
@@ -291,19 +317,10 @@ def read_page(doc: pdftext.Document, pno: int, st: Survey, img_dir: Path, tables
     grids = rule_grids(drawings)
     if sum(1 for d in drawings for it in d["items"] if it[0] in ("l", "re")) >= 6 \
             and (grids["explicit_vertical_lines"] or has_edges(drawings)):
-        tpage = tables_pdf.pages[pno]
-        # pdfplumber measures from the MediaBox, everything here from the CropBox
-        ox, oy = tpage.cropbox[0] - tpage.mediabox[0], tpage.cropbox[1] - tpage.mediabox[1]
-        for e in grids["explicit_vertical_lines"] + grids["explicit_horizontal_lines"]:
-            e["x0"], e["x1"], e["top"], e["bottom"] = e["x0"] + ox, e["x1"] + ox, e["top"] + oy, e["bottom"] + oy
         try:
-            for t in tpage.find_tables(grids):
-                if len(t.rows) >= 2 and len(t.columns) >= 2:
-                    x0, y0, x1, y1 = t.bbox
-                    tables.append(((x0 - ox, y0 - oy, x1 - ox, y1 - oy), t.extract()))
-        except Exception:  # find_tables can choke on odd vector content; the text still flows
+            tables = find_tables(doc, pno, grids)
+        except Exception:  # the table finder can choke on odd vector content; the text still flows
             tables = []
-        tpage.close()
     table_rects = [pdftext.Rect(bbox) for bbox, _ in tables]
 
     text = {"blocks": doc.blocks(pno)}
@@ -824,12 +841,10 @@ def convert(pdf_path: str | Path, out_dir: str | Path, progress=lambda pct, msg,
         st.body = st.scan.body
 
     pages: dict[int, list[Blk]] = {}
-    tables_pdf = pdfplumber.open(pdf_path)  # for table detection only: it reads pages slowly
     for pno in range(doc.page_count):
-        pages[pno] = read_page(doc, pno, st, img_dir, tables_pdf)
+        pages[pno] = read_page(doc, pno, st, img_dir)
         if pno % 10 == 0:
             progress(pno / doc.page_count * 0.8, "페이지 분석 중 {page}/{total}", {"page": pno + 1, "total": doc.page_count})
-    tables_pdf.close()
 
     st.words = {w.lower() for bl in pages.values() for b in bl if b.kind == "text" for w in re.findall(r"[A-Za-z]{4,}|[가-힣]{3,}", b.text)}
     title = book_title(doc, pages, pdf_path, st.scan is not None)
