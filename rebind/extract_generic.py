@@ -14,8 +14,9 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import pymupdf
+import pdfplumber
 
+from . import pdftext
 from .extract import TERMINAL, Blk, Emitter, Line, Run, collect_headings, new_id, norm, plain, push, restyle, trim
 
 MONO = re.compile(r"mono|courier|consol|menlo|code|inconsolata|typewriter|cmtt|nimbusmon|sfmono|mn-|fixed", re.I)
@@ -43,13 +44,13 @@ KIND_BY_TITLE = [
 
 def detect(pdf_path) -> str:
     """'oreilly' for calibre-made O'Reilly PDFs (handled by extract.py), else 'generic'."""
-    doc = pymupdf.open(pdf_path)
+    doc = pdftext.Document(pdf_path)
     meta = " ".join((doc.metadata or {}).get(k) or "" for k in ("producer", "creator"))
     if "calibre" not in meta.lower():
         return "generic"
     fonts = Counter()
-    for page in doc.pages(0, min(doc.page_count, 40)):
-        for b in page.get_text("dict")["blocks"]:
+    for pno in range(min(doc.page_count, 40)):
+        for b in doc.blocks(pno):
             for ln in b.get("lines", []):
                 for s in ln["spans"]:
                     fonts[(s["font"], round(s["size"], 1))] += len(s["text"])
@@ -77,15 +78,14 @@ class Survey:
     page_w: float = 612.0
 
 
-def survey(doc: pymupdf.Document) -> Survey:
+def survey(doc: pdftext.Document) -> Survey:
     sizes, zones, bands = Counter(), Counter(), Counter()
     sample = range(0, doc.page_count, max(1, doc.page_count // 300))  # long books: every Nth page is enough
     lines_by_page = []
     for pno in sample:
-        page = doc[pno]
-        H = page.rect.height
+        H = doc[pno].get_height()
         seen, lines = set(), []
-        for b in page.get_text("dict")["blocks"]:
+        for b in doc.blocks(pno, keep=True):
             for ln in b.get("lines", []):
                 text = "".join(s["text"] for s in ln["spans"]).strip()
                 if not text:
@@ -109,15 +109,15 @@ def survey(doc: pymupdf.Document) -> Survey:
             above = y0 - ls[k - 1][1] if k else 1e9
             if (y1 < H * 0.12 and below > body * 1.3) or (y0 > H * 0.88 and above > body * 1.3):
                 bands[int(y0 // 2)] += 1
-    st = Survey(body=body, page_h=doc[0].rect.height, page_w=doc[0].rect.width)
+    st = Survey(body=body, page_h=doc[0].get_height(), page_w=doc[0].get_width())
     st.repeated = {k for k, c in zones.items() if n >= 4 and c >= max(3, n * 0.2)}
     st.bands = {b for b, c in bands.items() if n >= 4 and c >= n * 0.25}
     return st
 
 
-def ensure_text(doc: pymupdf.Document):
+def ensure_text(doc: pdftext.Document):
     n = min(doc.page_count, 12)
-    chars = sum(len(doc[i].get_text().strip()) for i in range(n))
+    chars = sum(len(doc.text(i).strip()) for i in range(n))
     if chars < 40 * n:
         raise ValueError("스캔 PDF는 지원하지 않습니다 (글자 정보가 없는 PDF)")
 
@@ -168,11 +168,66 @@ def block_attrs(blk: Blk, spans: list[dict]):
     blk.code = nall > 0 and nc >= nall * 0.85
 
 
-def clusters(rects: list[pymupdf.Rect], pad: float = 6) -> list[tuple[pymupdf.Rect, int, bool]]:
+def rule_grids(drawings: list[dict]) -> dict:
+    """Table lines for pdfplumber where a table is drawn only as horizontal rules cut at the column
+    edges (Chrome and calibre draw them so): a run of rules cut at the same x positions spans a grid."""
+    rows = defaultdict(list)
+    for d in drawings:
+        r = d["rect"]
+        if d["fill"] and r.height <= 2.2 and r.width > 15:
+            rows[round(r.y0)].append((r.x0, r.x1))
+    by_cols = defaultdict(list)
+    for y, segs in rows.items():
+        segs = sorted(set(segs))  # a rule can be drawn twice
+        if len(segs) >= 2 and all(abs(a[1] - b[0]) < 0.5 for a, b in zip(segs, segs[1:])):
+            by_cols[tuple(round(x * 2) / 2 for x in [s[0] for s in segs] + [segs[-1][1]])].append(y)
+    vs, hs = [], []
+    for xs, ys in by_cols.items():
+        ys.sort()
+        runs = [[ys[0]]]
+        for y in ys[1:]:
+            if y - runs[-1][-1] < 100:
+                runs[-1].append(y)
+            else:
+                runs.append([y])
+        for run in runs:
+            if len(run) < 3:
+                continue
+            top, bottom = run[0], run[-1]
+            vs += [{"x0": x, "x1": x, "top": top, "bottom": bottom, "height": bottom - top, "width": 0,
+                    "orientation": "v", "object_type": "line"} for x in xs]
+            hs += [{"x0": xs[0], "x1": xs[-1], "top": y, "bottom": y, "width": xs[-1] - xs[0], "height": 0,
+                    "orientation": "h", "object_type": "line"} for y in run]
+    return {"explicit_vertical_lines": vs, "explicit_horizontal_lines": hs}
+
+
+def has_edges(drawings: list[dict]) -> bool:
+    """Whether the lines could make a 2x2 grid: pdfplumber needs vertical edges (3pt or longer) at three
+    x positions and horizontal ones at three y positions (it reads pages slowly, so others are skipped)."""
+    xs, ys = set(), set()
+    for d in drawings:
+        for it in d["items"]:
+            if it[0] == "re":
+                r = it[1]
+                if r.height >= 3:
+                    xs.update((r.x0, r.x1))
+                if r.width >= 3:
+                    ys.update((r.y0, r.y1))
+            elif it[0] == "l":
+                (x0, y0), (x1, y1) = it[1], it[2]
+                if y0 == y1:
+                    if abs(x1 - x0) >= 3:
+                        ys.add(y0)
+                elif abs(y1 - y0) >= 3:
+                    xs.update((x0, x1))
+    return len(xs) >= 3 and len(ys) >= 3
+
+
+def clusters(rects: list[pdftext.Rect], pad: float = 6) -> list[tuple[pdftext.Rect, int, bool]]:
     """Group nearby drawing boxes: (bbox, number of items, any curves)."""
     groups: list[list] = []
     for r, curvy in rects:
-        g = [pymupdf.Rect(r), 1, curvy]
+        g = [pdftext.Rect(r), 1, curvy]
         merged = True
         while merged:
             merged = False
@@ -186,20 +241,17 @@ def clusters(rects: list[pymupdf.Rect], pad: float = 6) -> list[tuple[pymupdf.Re
     return [tuple(g) for g in groups]
 
 
-def read_page(doc: pymupdf.Document, pno: int, st: Survey, img_dir: Path) -> list[Blk]:
+def read_page(doc: pdftext.Document, pno: int, st: Survey, img_dir: Path, tables_pdf) -> list[Blk]:
     page = doc[pno]
-    W, H = page.rect.width, page.rect.height
+    W, H = page.get_width(), page.get_height()
+    page_rect = pdftext.Rect(0, 0, W, H)
 
     links = []
-    for ln in page.get_links():
-        if ln["kind"] == pymupdf.LINK_URI:
+    for ln in pdftext.links(doc, page):
+        if ln["kind"] == "uri":
             links.append((ln["from"], ("uri", ln["uri"])))
-        elif ln["kind"] == pymupdf.LINK_GOTO and ln.get("page", -1) >= 0:
-            links.append((ln["from"], ("goto", ln["page"], ln["to"].y if ln.get("to") else 0)))
-        elif ln["kind"] == pymupdf.LINK_NAMED and ln.get("page", -1) >= 0:
-            # named destinations come resolved, but with y measured from the bottom of the target page
-            y = doc[ln["page"]].rect.height - ln["to"].y if ln.get("to") else 0
-            links.append((ln["from"], ("goto", ln["page"], y)))
+        elif ln["kind"] == "goto" and ln["page"] >= 0:
+            links.append((ln["from"], ("goto", ln["page"], ln["y"])))
 
     def link_at(x, y):
         for r, target in links:
@@ -208,35 +260,44 @@ def read_page(doc: pymupdf.Document, pno: int, st: Survey, img_dir: Path) -> lis
         return None
 
     blocks: list[Blk] = []
-    figures: list[pymupdf.Rect] = []
+    figures: list[pdftext.Rect] = []
 
-    def figure(rect: pymupdf.Rect):
-        rect = rect & page.rect
+    def figure(rect: pdftext.Rect):
+        rect = rect & page_rect
         if rect.is_empty or any((rect & f).get_area() > 0.5 * rect.get_area() for f in figures):
             return
         figures.append(rect)
         name = f"p{pno:04d}_{len(figures)}.png"
-        page.get_pixmap(clip=rect, dpi=150).save(img_dir / name)
+        pdftext.render_clip(page, rect, 150, img_dir / name)
         blocks.append(Blk(pno, rect.x0, rect.y0, rect.x1, rect.y1, kind="image",
                           data={"src": f"img/{name}", "w": rect.width}))
 
     # tables (only pages with enough ruling lines to be worth the search)
-    drawings = page.get_drawings()
+    drawings = pdftext.drawings(page, doc.objects(pno))
     tables = []
-    if sum(1 for d in drawings for it in d["items"] if it[0] in ("l", "re")) >= 6:
+    grids = rule_grids(drawings)
+    if sum(1 for d in drawings for it in d["items"] if it[0] in ("l", "re")) >= 6 \
+            and (grids["explicit_vertical_lines"] or has_edges(drawings)):
+        tpage = tables_pdf.pages[pno]
+        # pdfplumber measures from the MediaBox, everything here from the CropBox
+        ox, oy = tpage.cropbox[0] - tpage.mediabox[0], tpage.cropbox[1] - tpage.mediabox[1]
+        for e in grids["explicit_vertical_lines"] + grids["explicit_horizontal_lines"]:
+            e["x0"], e["x1"], e["top"], e["bottom"] = e["x0"] + ox, e["x1"] + ox, e["top"] + oy, e["bottom"] + oy
         try:
-            for t in page.find_tables().tables:
-                if t.row_count >= 2 and t.col_count >= 2:
-                    tables.append(t)
+            for t in tpage.find_tables(grids):
+                if len(t.rows) >= 2 and len(t.columns) >= 2:
+                    x0, y0, x1, y1 = t.bbox
+                    tables.append(((x0 - ox, y0 - oy, x1 - ox, y1 - oy), t.extract()))
         except Exception:  # find_tables can choke on odd vector content; the text still flows
             tables = []
-    table_rects = [pymupdf.Rect(t.bbox) for t in tables]
+        tpage.close()
+    table_rects = [pdftext.Rect(bbox) for bbox, _ in tables]
 
-    text = page.get_text("dict")
+    text = {"blocks": doc.blocks(pno)}
     # raster images
     for b in text["blocks"]:
         if b["type"] == 1:
-            r = pymupdf.Rect(b["bbox"])
+            r = pdftext.Rect(b["bbox"])
             if r.width >= 30 and r.height >= 30:
                 figure(r)
     # vector figures: clusters of drawings that are not table rules, text backgrounds or page decoration
@@ -249,10 +310,10 @@ def read_page(doc: pymupdf.Document, pno: int, st: Survey, img_dir: Path) -> lis
     for r, n, curvy in clusters(shapes):
         if r.width < 40 or r.height < 30 or r.width > W * 0.95 and r.height > H * 0.9:
             continue
-        inside = [b for b in text["blocks"] if b["type"] == 0 and (pymupdf.Rect(b["bbox"]) & r).get_area() > 0]
+        inside = [b for b in text["blocks"] if b["type"] == 0 and (pdftext.Rect(b["bbox"]) & r).get_area() > 0]
         # running text (several long lines) means a box or rule around text, not a diagram
         long_lines = sum(1 for b in inside for l in b["lines"] if l["bbox"][2] - l["bbox"][0] > max(r.width * 0.6, 150))
-        covered = sum((pymupdf.Rect(b["bbox"]) & r).get_area() for b in inside) / r.get_area()
+        covered = sum((pdftext.Rect(b["bbox"]) & r).get_area() for b in inside) / r.get_area()
         spans = [sp for b in inside for l in b["lines"] for sp in l["spans"] if sp["text"].strip()]
         chars = sum(len(sp["text"]) for sp in spans)
         mono = sum(len(sp["text"]) for sp in spans if sp["flags"] & 8 or MONO.search(sp["font"]))
@@ -264,8 +325,8 @@ def read_page(doc: pymupdf.Document, pno: int, st: Survey, img_dir: Path) -> lis
     for b in text["blocks"]:
         if b["type"] != 0:
             continue
-        bb = pymupdf.Rect(b["bbox"])
-        c = pymupdf.Point((bb.x0 + bb.x1) / 2, (bb.y0 + bb.y1) / 2)
+        bb = pdftext.Rect(b["bbox"])
+        c = ((bb.x0 + bb.x1) / 2, (bb.y0 + bb.y1) / 2)
         if any(c in f for f in figures) or any(c in t for t in table_rects):
             continue
         blk = Blk(pno, *bb)
@@ -289,16 +350,16 @@ def read_page(doc: pymupdf.Document, pno: int, st: Survey, img_dir: Path) -> lis
         block_attrs(blk, spans)
         blocks.append(blk)
 
-    for t in tables:
-        rows = [[[Run(re.sub(r"\s+", " ", cell or "").strip())] for cell in row] for row in t.extract()]
+    for bbox, cells in tables:
+        rows = [[[Run(re.sub(r"\s+", " ", cell or "").strip())] for cell in row] for row in cells]
         rows = [r for r in rows if any(plain(c) for c in r)]
         if rows:
-            blocks.append(Blk(pno, *t.bbox, kind="table", data={"rows": rows}))
+            blocks.append(Blk(pno, *bbox, kind="table", data={"rows": rows}))
     return reading_order(blocks, W)
 
 
 def merge_raised(lines: list[dict]) -> list[dict]:
-    """PyMuPDF puts a superscript on its own 'line'; fold it back into the line it belongs to."""
+    """A superscript ends up on its own 'line'; fold it back into the line it belongs to."""
     out: list[dict] = []
     for ln in lines:
         x0, y0, x1, y1 = ln["bbox"]
@@ -380,15 +441,12 @@ def clean_title(title: str) -> str:
     return re.sub(r"^\d+(\.\d+)*\.?\s+", "", CHAPTER_PREFIX.sub("", t)) or t
 
 
-def plan_parts(doc: pymupdf.Document, pages: dict[int, list[Blk]], styles: list[tuple], body: float):
+def plan_parts(doc: pdftext.Document, pages: dict[int, list[Blk]], styles: list[tuple], body: float):
     """Returns (parts, level map). Parts: dicts with key/kind/title and a start (page, y)."""
-    toc = [e for e in doc.get_toc(simple=False) if e[0] == 1 and e[2] >= 1]
+    toc = [e for e in pdftext.toc(doc) if e[0] == 1 and e[2] >= 1]
     parts: list[dict] = []
     if toc and doc.page_count >= 30 and len(toc) >= 2:
-        for lvl, title, pg, dest in toc:
-            y = dest.get("to").y if isinstance(dest, dict) and dest.get("to") else 0
-            if isinstance(dest, dict) and dest.get("kind") == pymupdf.LINK_NAMED and y:
-                y = doc[pg - 1].rect.height - y  # named destinations measure y from the bottom
+        for lvl, title, pg, y in toc:
             parts.append({"title": title.strip(), "start": (pg - 1, y - 4)})
         # the part titles' style marks the "title" level; smaller styles become h2..h4
         title_sizes = []
@@ -695,7 +753,7 @@ def walk_runs(nodes: list[dict], page=None):
                     yield c, pg
 
 
-def book_title(doc: pymupdf.Document, pages: dict[int, list[Blk]], path: Path) -> str:
+def book_title(doc: pdftext.Document, pages: dict[int, list[Blk]], path: Path) -> str:
     t = (doc.metadata or {}).get("title") or ""
     if t.strip() and not re.search(r"\.(docx?|pdf|tex|indd)$|^microsoft word|^untitled", t.strip(), re.I):
         return t.strip()
@@ -710,15 +768,17 @@ def convert(pdf_path: str | Path, out_dir: str | Path, progress=lambda pct, msg:
     img_dir = out_dir / "img"
     img_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "parts").mkdir(exist_ok=True)
-    doc = pymupdf.open(pdf_path)
+    doc = pdftext.Document(pdf_path)
     ensure_text(doc)
     st = survey(doc)
 
     pages: dict[int, list[Blk]] = {}
+    tables_pdf = pdfplumber.open(pdf_path)  # for table detection only: it reads pages slowly
     for pno in range(doc.page_count):
-        pages[pno] = read_page(doc, pno, st, img_dir)
+        pages[pno] = read_page(doc, pno, st, img_dir, tables_pdf)
         if pno % 10 == 0:
             progress(pno / doc.page_count * 0.8, f"페이지 분석 중 {pno + 1}/{doc.page_count}")
+    tables_pdf.close()
 
     st.words = {w.lower() for bl in pages.values() for b in bl if b.kind == "text" for w in re.findall(r"[A-Za-z]{4,}", b.text)}
     title = book_title(doc, pages, pdf_path)
@@ -836,7 +896,7 @@ def convert(pdf_path: str | Path, out_dir: str | Path, progress=lambda pct, msg:
     if len([p for p in meta_parts if p["kind"] == "chapter"]) > 1:
         meta_parts.insert(at, {"key": "toc", "kind": "toc", "title": "Contents", "num": None, "headings": []})
 
-    sample = "".join(doc[i].get_text() for i in range(min(doc.page_count, 5)))
+    sample = "".join(doc.text(i) for i in range(min(doc.page_count, 5)))
     hangul = len(re.findall(r"[가-힣]", sample))
     book = {"title": title, "author": (doc.metadata or {}).get("author") or "",
             "lang": "ko" if hangul > len(re.findall(r"[A-Za-z]", sample)) * 0.3 else "en", "parts": meta_parts}

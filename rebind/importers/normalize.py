@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import io
 import json
 import re
 import unicodedata
@@ -19,8 +20,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import unquote
 
-import pymupdf
 from lxml import etree
+from PIL import Image
 
 from .sources import Source, is_external, resolve
 
@@ -401,7 +402,9 @@ class Book:
             ext = image_ext(raw)
             if ext is None:
                 try:  # TIFF, BMP, ... → PNG
-                    raw, ext = pymupdf.Pixmap(raw).tobytes("png"), ".png"
+                    out = io.BytesIO()
+                    Image.open(io.BytesIO(raw)).save(out, "png")
+                    raw, ext = out.getvalue(), ".png"
                 except Exception:
                     raw = None
             if raw:

@@ -43,18 +43,22 @@ def book_style(book_dir: Path, draft: bool = False, translated: bool = False) ->
 def is_lineart(path: Path) -> bool:
     """A diagram or icon (mostly white paper, few mid-tones) rather than a photo: on a dark page it can
     be inverted, a photo can't."""
-    import pymupdf
+    from PIL import Image
     try:
-        pix = pymupdf.Pixmap(str(path))
-        if pix.width <= 48 and pix.height <= 48:  # inline icons (callout numbers, symbols)
+        im = Image.open(path)
+        if im.width <= 48 and im.height <= 48:  # inline icons (callout numbers, symbols)
             return True
-        if pix.n - pix.alpha != 3:
-            pix = pymupdf.Pixmap(pymupdf.csRGB, pix)  # grayscale/CMYK (drops alpha)
-        while pix.width * pix.height > 40_000:
-            pix.shrink(1)
+        if im.mode == "RGBA" or (im.mode == "P" and "transparency" in im.info):
+            im = im.convert("RGBa")  # premultiplied, as MuPDF kept it
+        elif im.mode != "RGB":
+            im = im.convert("RGB")  # grayscale/CMYK (drops alpha)
+        while im.width * im.height > 40_000:
+            im = im.reduce(2)
+        s = im.tobytes()
     except Exception:
         return False
-    s, n, a = pix.samples, pix.n, pix.alpha
+    a = im.mode == "RGBa"
+    n = 4 if a else 3
     white = mid = 0
     total = len(s) // n
     for i in range(0, len(s), n):
