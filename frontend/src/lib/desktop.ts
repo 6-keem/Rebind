@@ -20,7 +20,16 @@ export function setupDesktop() {
   if (!tauri) return
   // the tab bar takes the title bar's place next to the window buttons (index.css)
   if (navigator.userAgent.includes("Mac")) {
-    document.documentElement.classList.add("desktop-mac")
+    const root = document.documentElement
+    root.classList.add("desktop-mac")
+    // full screen hides the window buttons; the window then covers the whole screen
+    const fullscreen = () =>
+      root.classList.toggle(
+        "fullscreen",
+        window.innerWidth >= screen.width && window.innerHeight >= screen.height
+      )
+    fullscreen()
+    window.addEventListener("resize", fullscreen)
   }
   const folder = navigator.userAgent.includes("Windows")
     ? t("폴더에서 보기")

@@ -315,8 +315,9 @@
   --tabbar-h: 2.75rem;
   --tabbar-inset: 0.5rem;
 }
-/* desktop app on macOS: the bar sits in the title bar, beside the window buttons */
-html.desktop-mac {
+/* desktop app on macOS: the bar sits in the title bar, beside the window buttons
+   (hidden in full screen) */
+html.desktop-mac:not(.fullscreen) {
   --tabbar-inset: 5.75rem;
 }
 [data-slot="sidebar-container"] {
