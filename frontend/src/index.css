@@ -1,0 +1,394 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "pretendard-jp/dist/web/variable/pretendardvariable-jp.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * katsu design tokens — Arc-inspired monochrome on zinc.
+ * Chrome is black / white / zinc. Color is reserved for state (success / warning / info / destructive).
+ */
+
+@theme inline {
+  --font-sans:
+    "Pretendard JP Variable", "Pretendard JP", -apple-system,
+    BlinkMacSystemFont, system-ui, sans-serif;
+  --font-heading: var(--font-sans);
+  /* CJK falls back to Pretendard (system monos have no kana/kanji) */
+  --font-mono:
+    ui-monospace, "SF Mono", "Cascadia Mono", Menlo, "Pretendard JP Variable",
+    monospace;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-subtle-foreground: var(--subtle-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-info: var(--info);
+  --color-stage-planned: var(--stage-planned);
+  --color-stage-es: var(--stage-es);
+  --color-stage-webtest: var(--stage-webtest);
+  --color-stage-interview: var(--stage-interview);
+  --color-stage-offer: var(--stage-offer);
+  --color-stage-closed: var(--stage-closed);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+
+  /* overlays get one quiet shadow; resting surfaces use borders, not shadows */
+  --shadow-xs: none;
+  --shadow-sm: none;
+  --shadow-md: 0 2px 8px var(--shadow-color);
+  --shadow-lg: 0 4px 14px var(--shadow-color);
+  --shadow-xl: 0 6px 20px var(--shadow-color);
+  --shadow-2xl: 0 6px 20px var(--shadow-color);
+
+  /* Arc elevation: ring at rest, lift when stuck, upward shadow for bottom bars */
+  --shadow-ring: 0 0 0 0.5px var(--hairline);
+  --shadow-lift: 0 8px 24px var(--shadow-color);
+  --shadow-bar: 0 -8px 28px var(--shadow-color);
+
+  --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  --animate-fade-up: fade-up 500ms var(--ease-out-expo) both;
+
+  @keyframes fade-up {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+
+:root {
+  color-scheme: light;
+  --radius: 0.625rem;
+
+  /* kanban column tints, one per stage group (state color, so allowed) */
+  --stage-planned: oklch(0.552 0.016 285.938);
+  --stage-es: oklch(0.585 0.233 277.117);
+  --stage-webtest: oklch(0.6 0.118 184.704);
+  --stage-interview: oklch(0.546 0.245 262.881);
+  --stage-offer: oklch(0.596 0.145 163.225);
+  --stage-closed: oklch(0.577 0.245 27.325);
+
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.141 0.005 285.823);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.141 0.005 285.823);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.141 0.005 285.823);
+  --primary: oklch(0.141 0.005 285.823);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.21 0.006 285.885);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.552 0.016 285.938);
+  --subtle-foreground: oklch(0.705 0.015 286.067);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.21 0.006 285.885);
+  --border: oklch(0.925 0 0);
+  --input: oklch(0.925 0 0);
+  --ring: oklch(0.705 0.015 286.067);
+  --hairline: oklch(0 0 0 / 6%);
+  --shadow-color: oklch(0 0 0 / 6%);
+
+  --destructive: oklch(0.577 0.245 27.325);
+  --success: oklch(0.596 0.145 163.225);
+  --warning: oklch(0.666 0.179 58.318);
+  --info: oklch(0.546 0.245 262.881);
+
+  --chart-1: oklch(0.141 0.005 285.823);
+  --chart-2: oklch(0.442 0.017 285.786);
+  --chart-3: oklch(0.552 0.016 285.938);
+  --chart-4: oklch(0.705 0.015 286.067);
+  --chart-5: oklch(0.871 0.006 286.286);
+
+  --sidebar: oklch(1 0 0);
+  --sidebar-foreground: oklch(0.37 0 0);
+  --sidebar-primary: oklch(0.141 0.005 285.823);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.96 0 0);
+  --sidebar-accent-foreground: oklch(0.141 0.005 285.823);
+  --sidebar-border: oklch(0.925 0 0);
+  --sidebar-ring: oklch(0.705 0.015 286.067);
+}
+
+.dark {
+  color-scheme: dark;
+  --stage-planned: oklch(0.705 0.015 286.067);
+  --stage-es: oklch(0.673 0.182 276.935);
+  --stage-webtest: oklch(0.777 0.152 181.912);
+  --stage-interview: oklch(0.707 0.165 254.624);
+  --stage-offer: oklch(0.765 0.177 163.223);
+  --stage-closed: oklch(0.704 0.191 22.216);
+  --background: oklch(0.185 0.005 285.823);
+  --foreground: oklch(0.967 0.001 286.375);
+  --card: oklch(0.21 0.006 285.885);
+  --card-foreground: oklch(0.967 0.001 286.375);
+  --popover: oklch(0.21 0.006 285.885);
+  --popover-foreground: oklch(0.967 0.001 286.375);
+  /* inverted capsule: white on dark */
+  --primary: oklch(0.967 0.001 286.375);
+  --primary-foreground: oklch(0.141 0.005 285.823);
+  --secondary: oklch(0.274 0.006 286.033);
+  --secondary-foreground: oklch(0.967 0.001 286.375);
+  --muted: oklch(0.274 0.006 286.033);
+  --muted-foreground: oklch(0.705 0.015 286.067);
+  --subtle-foreground: oklch(0.552 0.016 285.938);
+  --accent: oklch(0.274 0.006 286.033);
+  --accent-foreground: oklch(0.967 0.001 286.375);
+  --border: oklch(1 0 0 / 9%);
+  --input: oklch(1 0 0 / 13%);
+  --ring: oklch(0.552 0.016 285.938);
+  --hairline: oklch(1 0 0 / 8%);
+  --shadow-color: oklch(0 0 0 / 40%);
+
+  --destructive: oklch(0.704 0.191 22.216);
+  --success: oklch(0.765 0.177 163.223);
+  --warning: oklch(0.828 0.189 84.429);
+  --info: oklch(0.707 0.165 254.624);
+
+  --chart-1: oklch(0.967 0.001 286.375);
+  --chart-2: oklch(0.871 0.006 286.286);
+  --chart-3: oklch(0.705 0.015 286.067);
+  --chart-4: oklch(0.552 0.016 285.938);
+  --chart-5: oklch(0.37 0.013 285.805);
+
+  --sidebar: oklch(0.141 0.005 285.823);
+  --sidebar-foreground: oklch(0.871 0.006 286.286);
+  --sidebar-primary: oklch(0.967 0.001 286.375);
+  --sidebar-primary-foreground: oklch(0.141 0.005 285.823);
+  --sidebar-accent: oklch(1 0 0 / 7%);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 8%);
+  --sidebar-ring: oklch(0.552 0.016 285.938);
+}
+
+/* Type scale. Headings at 600 with tight tracking (Arc); CJK can't take Arc's -0.05em, so ~-0.025em. */
+@utility text-display {
+  font-size: 2.5rem;
+  line-height: 1.15;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+}
+@utility text-heading-lg {
+  font-size: 2rem;
+  line-height: 1.2;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+@utility text-heading-md {
+  font-size: 1.5rem;
+  line-height: 1.25;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+@utility text-title {
+  font-size: 1.125rem;
+  line-height: 1.4;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+@utility text-body-lg {
+  font-size: 1rem;
+  line-height: 1.6;
+  letter-spacing: -0.01em;
+}
+@utility text-eyebrow {
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans antialiased;
+    word-break: keep-all;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  /* a [data-print] view (ES PDF) prints alone, dark text on white paper in either theme */
+  @media print {
+    body:has(> [data-print]) > :not([data-print]) {
+      display: none !important;
+    }
+    body:has(> [data-print]) {
+      background: white;
+    }
+    [data-print] {
+      color: black;
+    }
+  }
+  ::selection {
+    background-color: var(--primary);
+    color: var(--primary-foreground);
+  }
+  /* everything interactive gets the hand cursor, unless disabled */
+  :is(
+    button,
+    a[href],
+    summary,
+    select,
+    label:has(input, [role="checkbox"], [role="radio"], [role="switch"]),
+    [role="button"],
+    [role="tab"],
+    [role="checkbox"],
+    [role="radio"],
+    [role="switch"],
+    [role="slider"],
+    [role="option"],
+    [role="combobox"],
+    [role="menuitem"],
+    [role="menuitemcheckbox"],
+    [role="menuitemradio"]
+  ):not(:disabled, [aria-disabled="true"], [data-disabled]) {
+    cursor: pointer;
+  }
+}
+
+/* Theme switch: circular reveal from the toggle (see lib/theme-transition.ts) */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Tab bar across the top (components/tab-bar.tsx): full-height layouts start below it.
+   Unlayered, so these win over the sidebar's own h-svh / min-h-svh utilities. */
+:root {
+  --tabbar-h: 2.75rem;
+  --tabbar-inset: 0.5rem;
+}
+/* desktop app on macOS: the bar sits in the title bar, beside the window buttons */
+html.desktop-mac {
+  --tabbar-inset: 5.75rem;
+}
+[data-slot="sidebar-container"] {
+  top: var(--tabbar-h);
+  height: calc(100svh - var(--tabbar-h));
+}
+[data-slot="sidebar-wrapper"] {
+  min-height: calc(100svh - var(--tabbar-h));
+}
+
+/* Sidebar open/close: the contents stay laid out at the full width and the moving edge
+   only reveals or clips them, so text never re-wraps or re-truncates mid-animation.
+   (The rail is positioned against the container, so the inner clip leaves it alone.) */
+[data-slot="sidebar-inner"] {
+  overflow: hidden;
+}
+[data-slot="sidebar-inner"] > :not([data-slot="sidebar-rail"]) {
+  min-width: var(--sidebar-width);
+}
+[data-variant="inset"]
+  [data-slot="sidebar-inner"]
+  > :not([data-slot="sidebar-rail"]),
+[data-variant="floating"]
+  [data-slot="sidebar-inner"]
+  > :not([data-slot="sidebar-rail"]) {
+  min-width: calc(var(--sidebar-width) - 1rem); /* the container's p-2 */
+}
+/* buttons snap to their final width (clipped anyway); only the labels ease in */
+[data-slot="sidebar-menu-button"] {
+  transition-property: color, background-color;
+}
+[data-slot="sidebar-menu-button"] > span {
+  transition: opacity 200ms ease-in;
+}
+[data-collapsible="icon"] [data-slot="sidebar-menu-button"] > span {
+  opacity: 0;
+  transition: none;
+}
+/* while dragging the rail, the width follows the pointer without lag */
+html[data-sidebar-resizing] [data-slot="sidebar-container"],
+html[data-sidebar-resizing] [data-slot="sidebar-gap"] {
+  transition: none;
+}
+html[data-sidebar-resizing] {
+  cursor: col-resize;
+  user-select: none;
+}
+
+/* Icons must sit at the same spot open and collapsed, or they wobble while the sidebar
+   animates: same height (h-8) and left padding (0.5rem, = the collapsed p-2) in both,
+   and the "최근 본 책" label keeps its space instead of sliding the items up. */
+[data-slot="sidebar-menu-button"] {
+  padding-left: 0.5rem;
+  column-gap: 0.75rem; /* icon ↔ label */
+}
+[data-collapsible="icon"] [data-slot="sidebar-group-label"] {
+  margin-top: 0;
+}
+/* one left edge for icons (logo, nav icons, covers) and one for text (name, labels) */
+[data-slot="sidebar-group-label"] {
+  padding-left: 0.5rem;
+}
+
+/* The rail's hover line sits on the inset panel's left edge: keep it to the straight part,
+   between the rounded corners (inset margin 0.5rem + radius-2xl), and make it visible
+   against the panel's own border. */
+[data-variant="inset"] [data-slot="sidebar-rail"]::after {
+  top: calc(0.5rem + var(--radius-2xl));
+  bottom: calc(0.5rem + var(--radius-2xl));
+  border-radius: 1px;
+}
+[data-slot="sidebar-rail"]:hover::after,
+html[data-sidebar-resizing] [data-slot="sidebar-rail"]::after {
+  background: var(--ring);
+}
