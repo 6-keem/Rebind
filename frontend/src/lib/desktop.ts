@@ -22,14 +22,21 @@ export function setupDesktop() {
   if (navigator.userAgent.includes("Mac")) {
     const root = document.documentElement
     root.classList.add("desktop-mac")
-    // full screen hides the window buttons; the window then covers the whole screen
+    // full screen hides the window buttons (ask the window: on a notched Mac it stops below the
+    // notch, so it is never as tall as the screen)
     const fullscreen = () =>
-      root.classList.toggle(
-        "fullscreen",
-        window.innerWidth >= screen.width && window.innerHeight >= screen.height
-      )
+      void tauri
+        .invoke("is_fullscreen")
+        .then((on) => root.classList.toggle("fullscreen", on === true))
     fullscreen()
-    window.addEventListener("resize", fullscreen)
+    // resize events come during the full screen animation, before the window reports the new
+    // state, so look again once it has settled
+    let settle: number | undefined
+    window.addEventListener("resize", () => {
+      fullscreen()
+      clearTimeout(settle)
+      settle = window.setTimeout(fullscreen, 800)
+    })
   }
   const folder = navigator.userAgent.includes("Windows")
     ? t("폴더에서 보기")
