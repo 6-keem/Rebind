@@ -218,6 +218,17 @@ export const zh: Record<string, string> = {
   완료: "完成",
   "번역본 조판 대기 중": "等待为译文排版",
   "다시 조판 대기 중": "等待重新排版",
+  "페이지 분석 중 {page}/{total}": "正在分析页面 {page}/{total}",
+  "구조 정리 중: {title}": "正在整理结构：{title}",
+  "문서 읽는 중": "正在读取文档",
+  "문서 정리 중": "正在整理文档",
+  "본문 변환 중": "正在转换正文",
+  "본문 변환 중: {title}": "正在转换正文：{title}",
+  "변환 완료": "转换完成",
+  "페이지 조판 중: {title}": "正在排版：{title}",
+  "번역본 페이지 조판 중: {title}": "正在为译文排版：{title}",
+  "번역본 PDF 합치는 중": "正在合并译文 PDF",
+  "번역본 완료": "译文完成",
 
   // server: error details
   "PDF, EPUB, HTML, Markdown, DOCX 파일만 올릴 수 있습니다":
@@ -228,6 +239,17 @@ export const zh: Record<string, string> = {
   "없는 테마입니다": "主题不存在",
   "제목을 입력하세요": "请输入标题",
   "아직 PDF가 만들어지지 않았습니다": "PDF 尚未生成",
+  "PDF를 만들려면 Chrome이나 Edge 같은 Chromium 계열 브라우저가 필요합니다":
+    "生成 PDF 需要 Chrome 或 Edge 等基于 Chromium 的浏览器",
+  "{key}: 렌더 페이지를 열 수 없습니다 (HTTP {status})":
+    "{key}：无法打开渲染页面 (HTTP {status})",
+  "{key}: 조판이 끝나지 않았습니다 {errors}": "{key}：排版未完成 {errors}",
+  "{key}: 조판 오류 — {error}": "{key}：排版错误 — {error}",
+  "스캔 PDF는 지원하지 않습니다 (글자 정보가 없는 PDF)":
+    "不支持扫描版 PDF (没有文字信息的 PDF)",
+  "지원하지 않는 형식입니다: {ext}": "不支持的格式：{ext}",
+  "업데이트 정보를 받지 못했습니다: {error}": "无法获取更新信息：{error}",
+  "지원하지 않는 언어입니다: {lang}": "不支持的语言：{lang}",
 
   // built-in themes (web/themes/themes.json)
   기본: "基本",

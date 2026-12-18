@@ -119,7 +119,8 @@ def ensure_text(doc: pdftext.Document):
     n = min(doc.page_count, 12)
     chars = sum(len(doc.text(i).strip()) for i in range(n))
     if chars < 40 * n:
-        raise ValueError("스캔 PDF는 지원하지 않습니다 (글자 정보가 없는 PDF)")
+        from .errors import MessageError
+        raise MessageError("스캔 PDF는 지원하지 않습니다 (글자 정보가 없는 PDF)")
 
 
 # ---------------------------------------------------------------- page reading
@@ -763,7 +764,7 @@ def book_title(doc: pdftext.Document, pages: dict[int, list[Blk]], path: Path) -
     return path.stem
 
 
-def convert(pdf_path: str | Path, out_dir: str | Path, progress=lambda pct, msg: None) -> dict:
+def convert(pdf_path: str | Path, out_dir: str | Path, progress=lambda pct, msg, vars=None: None) -> dict:
     pdf_path, out_dir = Path(pdf_path), Path(out_dir)
     img_dir = out_dir / "img"
     img_dir.mkdir(parents=True, exist_ok=True)
@@ -777,7 +778,7 @@ def convert(pdf_path: str | Path, out_dir: str | Path, progress=lambda pct, msg:
     for pno in range(doc.page_count):
         pages[pno] = read_page(doc, pno, st, img_dir, tables_pdf)
         if pno % 10 == 0:
-            progress(pno / doc.page_count * 0.8, f"페이지 분석 중 {pno + 1}/{doc.page_count}")
+            progress(pno / doc.page_count * 0.8, "페이지 분석 중 {page}/{total}", {"page": pno + 1, "total": doc.page_count})
     tables_pdf.close()
 
     st.words = {w.lower() for bl in pages.values() for b in bl if b.kind == "text" for w in re.findall(r"[A-Za-z]{4,}", b.text)}
@@ -837,7 +838,7 @@ def convert(pdf_path: str | Path, out_dir: str | Path, progress=lambda pct, msg:
             continue
         part["opener"] = {"t": "opener"}
         part["nodes"] = Flow(part, levels, st, numbered, registry).run(part.pop("blocks"))
-        progress(0.8 + 0.1 * i / len(parts), f"구조 정리 중: {part['title'][:30]}")
+        progress(0.8 + 0.1 * i / len(parts), "구조 정리 중: {title}", {"title": part["title"][:30]})
 
     # links: footnote markers, then internal goto links (resolved by target page and y)
     targets: dict = {}

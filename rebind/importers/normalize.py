@@ -1084,7 +1084,7 @@ def build(src: Source, out_dir: Path, stem: str, progress) -> dict:
             pc.doc = b.doc
             pc.block(b.el, root, b.carried)
         done.append((part, root, *finish(pc, root)))
-        progress(0.3 + 0.6 * (k + 1) / len(parts), f"본문 변환 중: {part.title}")
+        progress(0.3 + 0.6 * (k + 1) / len(parts), "본문 변환 중: {title}", {"title": part.title})
 
     for part, root, *_ in done:   # internal links → book-wide ids
         for a in list(root.iter("a")):

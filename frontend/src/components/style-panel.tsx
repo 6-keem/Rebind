@@ -379,7 +379,9 @@ export function StylePanel({
           <div className="grid gap-1.5">
             <div className="flex justify-between gap-4 text-xs text-muted-foreground">
               <span className="truncate">
-                {status?.message ? t(status.message) : t("조판 대기")}
+                {status?.message
+                  ? t(status.message, status.message_vars ?? undefined)
+                  : t("조판 대기")}
               </span>
               <span className="tabular-nums">{pct}%</span>
             </div>

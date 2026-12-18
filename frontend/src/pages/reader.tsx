@@ -107,7 +107,9 @@ export function ReaderPage({
           toast.add({
             type: "error",
             title: t("조판하지 못했습니다"),
-            description: fresh.status?.message && t(fresh.status.message),
+            description:
+              fresh.status?.message &&
+              t(fresh.status.message, fresh.status.message_vars ?? undefined),
           })
         } else if (state !== "ready") {
           p.seenBusy = true
@@ -457,7 +459,11 @@ export function ReaderPage({
                     : t("전체 조판 중입니다")}
                 </span>
                 <span className="truncate font-normal text-muted-foreground tabular-nums">
-                  {book.status?.message && t(book.status.message)}
+                  {book.status?.message &&
+                    t(
+                      book.status.message,
+                      book.status.message_vars ?? undefined
+                    )}
                   {book.status?.progress != null &&
                     ` ${Math.round(book.status.progress * 100)}%`}
                 </span>

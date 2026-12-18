@@ -1,4 +1,4 @@
-import { t } from "@/lib/i18n"
+import { lang as uiLang, t } from "@/lib/i18n"
 
 export type BookState = "queued" | "extracting" | "layout" | "ready" | "error"
 
@@ -8,7 +8,9 @@ export type BookSummary = {
   author?: string
   state: BookState
   progress?: number
+  /** Korean UI string (an i18n key); message_vars fill its {placeholders} */
   message?: string
+  message_vars?: MessageVars | null
   filename?: string
   created?: number
   format?: string
@@ -21,6 +23,8 @@ export type BookSummary = {
   /** when it was moved to the trash */
   trashed?: number | null
 }
+
+export type MessageVars = Record<string, string | number>
 
 export type Heading = {
   id: string
@@ -57,7 +61,9 @@ export type BookStyle = {
 export type BookStatus = {
   state?: BookState
   progress?: number
+  /** Korean UI string (an i18n key); message_vars fill its {placeholders} */
   message?: string
+  message_vars?: MessageVars | null
 }
 
 export type Book = {
@@ -123,12 +129,15 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
     let detail = `${res.status}`
     try {
       const body = await res.json()
-      if (typeof body?.detail === "string") detail = body.detail
+      if (typeof body?.detail === "string") detail = t(body.detail)
+      // {message, vars}: a Korean template and its placeholders
+      else if (typeof body?.detail?.message === "string")
+        detail = t(body.detail.message, body.detail.vars)
     } catch {
       // not json
     }
-    // the server's fixed messages are Korean; known ones are translated
-    throw new Error(t(detail))
+    // the server's messages are Korean; known ones are translated
+    throw new Error(detail)
   }
   return res.json() as Promise<T>
 }
@@ -187,7 +196,7 @@ export const api = {
   exportTranslation: (id: string, lang: TranslationLang) =>
     request<{ path: string }>(
       `/api/books/${id}/translation/export`,
-      json("POST", { lang })
+      json("POST", { lang, ui_lang: uiLang })
     ),
   revealTranslation: (id: string) =>
     request<unknown>(`/api/books/${id}/translation/reveal`, { method: "POST" }),
@@ -197,10 +206,13 @@ export const api = {
       `/api/fonts?lang=${encodeURIComponent(lang)}`
     ),
   importTranslation: (id: string) =>
-    request<ImportReport>(`/api/books/${id}/translation/import`, {
-      method: "POST",
-    }),
+    request<ImportReport>(
+      `/api/books/${id}/translation/import`,
+      json("POST", { ui_lang: uiLang })
+    ),
 }
 
 export const pdfUrl = (id: string, translated = false) =>
-  `/books/${id}/book.pdf${translated ? "?translated=1" : ""}`
+  `/books/${id}/book.pdf${
+    translated ? `?translated=1&label=${encodeURIComponent(t("번역"))}` : ""
+  }`

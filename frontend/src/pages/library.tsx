@@ -405,7 +405,7 @@ function BookCard({
           <div className="absolute inset-x-0 bottom-0 grid grid-cols-[minmax(0,1fr)] gap-1.5 bg-background/85 p-3 backdrop-blur">
             <div className="flex min-w-0 justify-between gap-2 text-xs text-muted-foreground">
               <span className="min-w-0 truncate">
-                {b.message && t(b.message)}
+                {b.message && t(b.message, b.message_vars ?? undefined)}
               </span>
               <span className="shrink-0 tabular-nums">{pct}%</span>
             </div>
@@ -431,7 +431,7 @@ function BookCard({
               {st.label}
             </Badge>
             <p className="line-clamp-3 text-xs break-all text-destructive">
-              {b.message && t(b.message)}
+              {b.message && t(b.message, b.message_vars ?? undefined)}
             </p>
           </>
         )}
