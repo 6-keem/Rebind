@@ -1,0 +1,13 @@
+{
+  "name": "rebind-desktop",
+  "private": true,
+  "scripts": {
+    "server": "uv run python build_server.py",
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}
